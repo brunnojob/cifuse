@@ -77,5 +77,37 @@ test('accepts v1 baselines that only have flat signatures', () => {
   assert.equal(report.errorGroups.length, 2);
 });
 
-const samples={'dependency-conflict':'npm ERR! ERESOLVE unable to resolve dependency tree','lockfile-drift':'ERR_PNPM_OUTDATED_LOCKFILE','missing-module':"Cannot find module 'foo'",'type-error':'src/a.ts(1,2): error TS2322: broken','test-failure':'AssertionError: expected true','permission-denied':'EACCES: access denied','network-failure':'ENOTFOUND registry.example','disk-full':'No space left on device','memory-limit':'JavaScript heap out of memory','command-missing':'tool: command not found','timeout':'TimeoutError: wait failed','generic-error':'fatal: unknown problem'};
+test('recognizes Maven compiler evidence and preserves the log location', () => {
+  const log = [
+    '[ERROR] COMPILATION ERROR :',
+    '[ERROR] src/main/java/Example.java:[3,5] cannot find symbol',
+    '[INFO] BUILD FAILURE',
+    '[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.11.0:compile (default-compile) on project demo: Compilation failure'
+  ].join('\n');
+  const report = scan(log);
+  assert.deepEqual(report.findings.map(finding => finding.rule), ['maven-compilation', 'maven-compilation']);
+  assert.deepEqual(report.findings.map(finding => finding.locations[0].line), [1, 4]);
+  assert.match(report.findings[0].hint, /Inspect the compiler messages/);
+});
+
+test('includes a Portuguese hint for a failed Maven testCompile goal', () => {
+  const report = scan(
+    '[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.11.0:testCompile (default-testCompile) on project demo: Compilation failure',
+    {lang:'pt-BR'}
+  );
+  assert.equal(report.findings[0].rule, 'maven-compilation');
+  assert.equal(report.findings[0].title, 'Falha de compilação Maven');
+  assert.match(report.findings[0].hint, /mensagens do compilador/);
+});
+
+test('does not report Maven compilation for test failures, generic failures, or successful builds', () => {
+  const testFailure = scan('[ERROR] There are test failures.\n[INFO] BUILD FAILURE');
+  const otherFailure = scan('[ERROR] BUILD FAILURE\n[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.2.5:test (default-test) on project demo: There are test failures.');
+  const success = scan('[INFO] Compiling 2 source files to target/classes\n[INFO] BUILD SUCCESS');
+  assert.equal(testFailure.summary.groups, 0);
+  assert.deepEqual(otherFailure.findings.map(finding => finding.rule), ['test-failure']);
+  assert.equal(success.summary.groups, 0);
+});
+
+const samples={'dependency-conflict':'npm ERR! ERESOLVE unable to resolve dependency tree','lockfile-drift':'ERR_PNPM_OUTDATED_LOCKFILE','missing-module':"Cannot find module 'foo'",'type-error':'src/a.ts(1,2): error TS2322: broken','maven-compilation':'[ERROR] COMPILATION ERROR :','test-failure':'AssertionError: expected true','permission-denied':'EACCES: access denied','network-failure':'ENOTFOUND registry.example','disk-full':'No space left on device','memory-limit':'JavaScript heap out of memory','command-missing':'tool: command not found','timeout':'TimeoutError: wait failed','generic-error':'fatal: unknown problem'};
 for(const rule of rules)test(`recognizes ${rule.id}`,()=>assert.equal(scan(samples[rule.id]).findings[0].rule,rule.id));

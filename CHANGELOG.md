@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Pin workflows, confine report files and bound GitHub requests. Log imports follow one approved HTTPS redirect without the token.
+- Omit raw evidence from exported reports, keep v1 baseline comparison and discard session state on Clear. Require fresh output files and an HTTPS origin for PR creation.
+
 ## 0.2.1 — 2026-11-18
 
 - Publishable Marketplace release with versioned installation and complete Action reference.

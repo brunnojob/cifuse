@@ -9,7 +9,7 @@ test('extracts TS, compiler and Python paths but rejects traversal and absolute 
 });
 test('verifies source snippets, commit links and separate log evidence',()=>{
  const report=enrich(scan('src/a.ts(2,1): error TS2322: bad'),{'src/a.ts':'const a=1;\nconst b: number="bad";\n','package.json':'{"packageManager":"pnpm@10","engines":{"node":">=22"}}'},{repository:'owner/repo',commit:'a'.repeat(40)});
- const f=report.findings[0];assert.equal(f.locations[0].file,'build.log');assert.equal(f.locations[0].line,1);assert.equal(f.codeLocations[0].path,'src/a.ts');assert.equal(f.codeLocations[0].line,2);assert.equal(f.codeLocations[0].verified,true);assert.match(f.codeLocations[0].url,/#L2$/);assert.equal(report.context.packageManager,'pnpm@10');assert.match(markdown(report),/const b/);
+ const f=report.findings[0];assert.equal(f.locations[0].file,'build.log');assert.equal(f.locations[0].line,1);assert.equal(f.codeLocations[0].path,'src/a.ts');assert.equal(f.codeLocations[0].line,2);assert.equal(f.codeLocations[0].verified,true);assert.match(f.codeLocations[0].url,/#L2$/);assert.equal(report.context.packageManager,'pnpm@10');assert.doesNotMatch(markdown(report),/const b/);
 });
 test('missing source or invalid line never becomes a verified link',()=>{
  const r=enrich(scan('src/a.ts:99: error TS2322: bad'),{'src/a.ts':'a'},{repository:'a/b',commit:'a'.repeat(40)});assert.equal(r.findings[0].codeLocations[0].verified,false);assert.equal(r.findings[0].codeLocations[0].url,null);

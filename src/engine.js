@@ -6,9 +6,10 @@ export function redact(value) {
   return String(value)
     .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '')
     .replace(/\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[A-Z0-9]{16})\b/g, '[REDACTED]')
+    .replace(/\b(Authorization|Proxy-Authorization|Cookie|Set-Cookie)\s*:[^\r\n]*/gi,'$1: [REDACTED]')
     .replace(/\b(Bearer\s+)[A-Za-z0-9._~+\/-]+/gi, '$1[REDACTED]')
-    .replace(/\b((?:[A-Z_]*(?:TOKEN|PASSWORD|SECRET|API_KEY)[A-Z_]*)\s*[:=]\s*)(?:"[^"\n]*"|'[^'\n]*'|[^\s,;]+)/gi, '$1[REDACTED]')
-    .replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/g, '$1[REDACTED]@')
+    .replace(/\b((?:[A-Z_]{0,128}(?:TOKEN|PASSWORD|SECRET|API_KEY)[A-Z_]{0,128})\s*[:=]\s*)(?:"[^"\n]*"|'[^'\n]*'|[^\s,;]+)/gi, '$1[REDACTED]')
+    .replace(/(https?:\/\/)[^:\s/@]+:[^\s/@]+@/g, '$1[REDACTED]@')
     .replace(/([?&](?:token|key|secret|password)=)[^&\s]+/gi, '$1[REDACTED]');
 }
 function clean(line) {
@@ -61,13 +62,36 @@ function recordError(errorGroups, finding, code, sourcePath, logFile, logLine, l
   if (locationIndex !== undefined) entry.locationIndexes.push(locationIndex);
 }
 
+export function parseBaseline(text){
+  try{
+    const report=JSON.parse(text);
+    const visit=(value,depth)=>{
+      if(!value||typeof value!=='object')return;
+      if(depth>32)throw Error();
+      for(const key of Object.keys(value)){
+        if(['__proto__','constructor','prototype'].includes(key))throw Error();
+        visit(value[key],depth+1);
+      }
+    };
+    visit(report,0);
+    if(!report)throw Error();
+    return report;
+  }catch{throw Error('Invalid baseline JSON');}
+}
+
 export function analyze(sources, {lang='en', baseline}={}) {
   if (!Array.isArray(sources) || sources.some(s=>typeof s.name!=='string'||typeof s.text!=='string')) throw new TypeError('Expected an array of {name, text} logs');
   if (sources.length>100 || sources.reduce((sum,s)=>sum+bytes(s.text)+bytes(s.name),0)>MAX_BYTES) throw new RangeError('Log limit: 100 files / 5 MiB total');
+  if(baseline!==undefined && (baseline?.schemaVersion!==1||!Array.isArray(baseline.findings)||baseline.findings.length>5000||
+    baseline.findings.some(f=>typeof f?.signature!=='string')))throw new TypeError('Invalid CIFuse v1 baseline report');
+  let retained=0;
   const locale=lang==='pt-BR'?1:0, groups=new Map(), errorGroups=new Map(); let lines=0;
   for (const source of sources) {
+    if(source.name.length>4096)throw Error('Log name exceeds limit');
     const logFile = redact(source.name);
-    const all=source.text.split(/\r?\n/); lines+=all.length;
+    if(logFile.length>4096||source.text.includes('\0')||/^PK(?:\x03\x04|\x05\x06|\x07\x08)/.test(source.text))throw Error('Expected a UTF-8 text log');
+    const all=source.text.split(/\r?\n/,100001-lines); lines+=all.length;
+    if(lines>100000||all.some(line=>line.length>16384))throw Error('Log exceeds line limits');
     for (let i=0;i<all.length;i++) {
       const line=clean(all[i]);
       let rule=rules.find(r=>r.match.test(line));
@@ -77,17 +101,19 @@ export function analyze(sources, {lang='en', baseline}={}) {
       const key=signature(rule.id,line);
       let item=groups.get(key);
       if (!item) {
+        if(groups.size>=5000)throw Error('Log exceeds 5000 signatures');
         item={signature:key,rule:rule.id,title:rule.title[locale],hint:rule.hint[locale],evidence:line.slice(0,1200),count:0,locations:[]};
         groups.set(key,item);
       }
       item.count++;
       const locationIndex = item.locations.length < 10 ? item.locations.length : undefined;
+      if(locationIndex!==undefined&&(retained+=logFile.length+Math.min(line.length,1200))>5_000_000)
+        throw Error('Report exceeds evidence budget');
       if (locationIndex !== undefined) item.locations.push({file:logFile,line:i+1,context:all.slice(Math.max(0,i-1),i+2).map(x=>redact(x).slice(0,1200))});
       const sourcePath = reportedFile(line.slice(0, 1200), all[i + 1]?.slice(0, 1200), rule.id);
       recordError(errorGroups, item, code, sourcePath, logFile, i + 1, locationIndex);
     }
   }
-  if(baseline && (baseline.schemaVersion!==1||!Array.isArray(baseline.findings)||baseline.findings.some(f=>typeof f.signature!=='string'))) throw new TypeError('Invalid CIFuse v1 baseline report');
   const previous=new Set(baseline?.findings.map(f=>f.signature)??[]);
   const findings=[...groups.values()].map(f=>({...f,status:baseline?(previous.has(f.signature)?'existing':'new'):'uncompared'}));
   const current=new Set(findings.map(f=>f.signature));
@@ -97,17 +123,16 @@ export function analyze(sources, {lang='en', baseline}={}) {
   }));
   return {schemaVersion:1,lang:locale?'pt-BR':'en',summary:{files:sources.length,lines,signals:findings.reduce((n,f)=>n+f.count,0),groups:findings.length,new:baseline?findings.filter(f=>f.status==='new').length:null,resolved:baseline?[...previous].filter(s=>!current.has(s)).length:null},findings,errorGroups:grouped};
 }
-const escapeMd = s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])).replace(/([\\`*_{}\[\]()#+!|])/g,'\\$1').replace(/[\r\n]/g,' ');
+const escapeMd = s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])).replace(/([\\`*_{}\[\]()#+!|])/g,'\\$1').replace(/[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/g,' ').replace(/[@~]/g,c=>'&#'+c.charCodeAt(0)+';');
 function appendEvidence(rows, finding, locations, pt, sourcePath) {
-  rows.push(escapeMd(finding.evidence), '', escapeMd(finding.hint), '');
+  rows.push(escapeMd(finding.title), '', escapeMd(finding.hint), '');
   if (finding.diagnosis?.rootCause) {
     rows.push(`**${pt ? 'Causa provável' : 'Likely cause'}** · ${escapeMd(finding.diagnosis.rootCause.explanation)}`, '');
   }
   for (const location of finding.codeLocations || []) {
     if (sourcePath && sourcePath !== location.path) continue;
     const verified = location.verified ? (pt ? 'verificado' : 'verified') : (pt ? 'não verificado' : 'unverified');
-    rows.push(`- ${pt ? 'Código' : 'Code'}: ${escapeMd(location.path)}:${location.line} (${verified})${location.url ? ' ' + location.url : ''}`,
-      ...location.snippet.map(line => `    ${line.line}: ${escapeMd(line.text)}`));
+    rows.push(`- ${pt ? 'Código' : 'Code'}: ${escapeMd(location.path)}:${location.line} (${verified})${location.url ? ' ' + location.url : ''}`);
   }
   for (const diagnostic of finding.codeDiagnostics || []) {
     if (sourcePath && sourcePath !== diagnostic.path) continue;
@@ -161,4 +186,27 @@ export function markdown(report) {
     }
   }
   return rows.join('\n');
+}
+
+// Preserve schema v1 and compare both legacy and opaque signatures at the export boundary.
+export async function exportReport(report,baseline){
+  const hashes=new Map(),encoder=new TextEncoder();
+  await Promise.all(report.findings.map(async f=>{
+    const digest=await crypto.subtle.digest('SHA-256',encoder.encode(f.signature));
+    hashes.set(f.signature,'sha256:'+Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join(''));
+  }));
+  const previous=new Set(baseline?.findings.map(f=>hashes.get(f.signature)??f.signature));
+  const findings=report.findings.map(f=>{
+    const signature=hashes.get(f.signature);
+    return {...f,signature,status:baseline?(previous.delete(signature)?'existing':'new'):f.status,
+      evidence:f.title,locations:f.locations.map(l=>({...l,context:[]})),
+      ...(f.codeLocations?{codeLocations:f.codeLocations.map(l=>({...l,snippet:[]}))}:{}),
+      ...(f.diagnosis?{diagnosis:{...f.diagnosis,evidence:[f.title]}}:{})};
+  });
+  const summary=baseline?{...report.summary,new:findings.filter(f=>f.status==='new').length,resolved:previous.size}:report.summary;
+  const errorGroups=report.errorGroups.map(g=>({...g,files:g.files.map(file=>({...file,
+    findings:file.findings.map(entry=>({...entry,signature:hashes.get(entry.signature)}))}))}));
+  const out={...report,summary,findings,errorGroups};
+  if(out.investigation)out.investigation={...out.investigation,primarySignature:hashes.get(out.investigation.primarySignature)??null};
+  return out;
 }

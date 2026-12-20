@@ -1,6 +1,6 @@
 # Code context, validation and repair
 
-CIFuse 0.2 adds inspectable code checks to log triage. It extracts relative TypeScript, compiler and Python source locations, verifies the file and line against supplied source, and shows a redacted snippet. Commit links require a matching, unmodified Git checkout and a full SHA. The original log location remains separate.
+CIFuse 0.2 adds inspectable code checks to log triage. It extracts relative TypeScript, compiler and Python source locations, verifies the file and line against supplied source, and displays a redacted snippet only in the local workbench. Reports omit validation arguments, stdout and stderr. Explicit patch files contain source and require a fresh output path. Commit links require a matching, unmodified Git checkout and a full SHA. The original log location remains separate.
 
 Relative JavaScript/TypeScript imports are checked against supplied filenames, with special handling for emitted `.js` imports in TypeScript. Case mismatches, ambiguous candidates and unresolved supplied paths are reported. This is bounded static inspection, not a full compiler, AST resolver or proof of root cause. Path aliases, generated files, comments containing import-like text and monorepo resolution may need manual review.
 
@@ -46,7 +46,7 @@ node bin/cifuse.js build.log --repo /path/to/trusted-project \
   --repository owner/repo --open-pr
 ```
 
-This explicit flag requires authenticated Git and GitHub CLI (`gh`). CIFuse checks the origin matches the named repository, pushes a dedicated `cifuse/repair-*` branch, and opens a PR. It never merges. If PR creation fails after pushing, the error names the pushed branch. Do not put `--open-pr` in workflows processing untrusted contributions.
+This explicit flag requires authenticated Git and GitHub CLI (`gh`). CIFuse requires a GitHub HTTPS origin and checks its push destination matches the named repository, pushes a dedicated `cifuse/repair-*` branch, and opens a PR. It never merges. If PR creation fails after pushing, the error names the pushed branch. Do not put `--open-pr` in workflows processing untrusted contributions.
 
 ## Import an execution and update a PR report
 

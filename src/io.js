@@ -24,9 +24,23 @@ export function inputPath(path,roots=[]){
   return full;
 }
 
+// macOS maps its system temporary directories into /private. Windows expands 8.3 names.
+export async function checkDirectory(path){
+  const full=resolve(path);
+  if(process.platform==='win32'){
+    for(let dir=full;dir!==dirname(dir);dir=dirname(dir)){
+      if(!(await lstat(dir)).isDirectory())throw Error('Directory links are not supported');
+    }
+    return;
+  }
+  const expected=process.platform==='darwin'?full.replace(/^\/(var|tmp|etc)(?=\/|$)/,'/private/$1'):full;
+  if(await realpath(full)!==expected)throw Error('Directory links are not supported');
+}
+
 export async function boundedRead(path,limit=MAX_BYTES){
   const full=inputPath(path),s=await lstat(full);
-  if(!s.isFile()||s.size>limit||relative(full,await realpath(full)))throw Error('Expected a bounded regular file without symlinks');
+  await checkDirectory(dirname(full));
+  if(!s.isFile()||s.size>limit)throw Error('Expected a bounded regular file without symlinks');
   return boundedText(createReadStream(full),limit);
 }
 
@@ -37,8 +51,10 @@ export async function writeNew(path,text,roots=[]){
     if(parent===dirname(parent))throw Error('Missing volume');
     parent=dirname(parent);
   }
-  if(relative(parent,await realpath(parent)))throw Error('Unsafe output directory');
-  if(roots.length)await mkdir(dir,{recursive:true});
-  if(relative(dir,await realpath(dir)))throw Error('Unsafe output directory');
+  await checkDirectory(parent);
+  if(roots.length&&parent!==dir){
+    await mkdir(dir,{recursive:true});
+    await checkDirectory(dir);
+  }
   await writeFile(full,text,{flag:'wx',mode:0o600});
 }

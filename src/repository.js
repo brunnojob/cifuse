@@ -1,7 +1,7 @@
 import {execFileSync} from 'node:child_process';
 import {lstat,realpath} from 'node:fs/promises';
 import {resolve,relative,isAbsolute} from 'node:path';
-import {boundedRead} from './io.js';
+import {boundedRead,checkDirectory} from './io.js';
 export function git(root,args){
   const push=args[0]==='push';
   const filters=[];
@@ -19,7 +19,7 @@ export function git(root,args){
   }catch{throw Error('Git operation failed or timed out');}
 }
 export async function readRepository(root){
-  if(relative(resolve(root),await realpath(root)))throw Error('Repository must not be a symlink');
+  await checkDirectory(root);
   root=await realpath(root);const files={};let size=0,count=0;
   const paths=git(root,['ls-files','-z']).split('\0').filter(Boolean);
   for(const path of paths){

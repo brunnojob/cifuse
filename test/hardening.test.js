@@ -62,6 +62,10 @@ test('rejects path escapes, links and output replacement, protects Action summar
     await assert.rejects(boundedRead(link));
     await assert.rejects(writeNew(link,'bad',[root]));
   }
+  const folder=join(root,'linked-folder');
+  await symlink(root,folder,process.platform==='win32'?'junction':'dir');
+  await assert.rejects(boundedRead(join(folder,'a.log')),/Directory links/);
+  await assert.rejects(writeNew(join(folder,'nested','report.json'),'bad',[root]),/Directory links/);
   const result=spawnSync(process.execPath,['src/action.js'],{encoding:'utf8',
     env:{...process.env,RUNNER_TEMP:root,CIFUSE_LOG:log,CIFUSE_OUTPUT:output,GITHUB_STEP_SUMMARY:summary,GITHUB_OUTPUT:join(root,'out')}});
   assert.equal(result.status,0);

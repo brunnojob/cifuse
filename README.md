@@ -61,7 +61,11 @@ See [the complete workflow, statuses and limits](docs/REPAIR.md). Run `npm run b
 
 ## Privacy and limits
 
-The pinned source and v0.2.1 Action examples predate this hardening. Review and update both pins after merging. Local files, stdin and demo need no network after installation. Only enable validation on trusted checkouts. The CLI, downloads, Action and comments omit log excerpts, source snippets and validation output. File names, paths, import names, versions and explicit repair patches can still contain private information. The in-memory analysis API retains diagnostic context. Use `exportReport` before sharing. V1 JSON retains its keys. Exported signatures are now deterministic SHA-256 digests of normalized signatures. The CLI and browser compare both old and new baselines. Review changes in redaction when migrating.
+The pinned source and v0.2.1 Action examples predate this hardening. Review and update both pins after merging. Local files, stdin and demo need no network after installation. Only enable validation on trusted checkouts.
+
+For private triage in this checkout, run `node bin/cifuse.js build.log --local-details`. The interactive terminal marks the first retained matching line with `>` and shows neighboring lines. Add `--repo .` for verified source snippets. The Workbench also keeps details in memory. Filtering is best effort. Keep your screen private. This mode rejects redirected stdout, CI and explicit `--format` options.
+
+Default Markdown, JSON, downloads, Action summaries and comments omit log excerpts, source snippets and validation output. In v1 JSON, `evidence` holds the rule title, `diagnosis.evidence` holds an array with that title, and context and snippet arrays are empty. File names, paths, import names, versions and explicit repair patches can still contain private information. Use `exportReport` before sharing in-memory results. Exported signatures are deterministic SHA-256 digests of normalized signatures. The CLI and browser compare both old and new baselines.
 
 Limits are 100 text logs totaling 5 MiB with names, 100,000 lines, 16,384 UTF-16 units per line, 4,096 per label and 5,000 signatures. Retained evidence is limited to 10 locations per signature and 5,000,000 units of labels and evidence. Source inspection considers 500 files, 128 KiB each, 4 MiB total, 2,000 import diagnostics and 10,000 combined locations and diagnostics. The 12 heuristic rules cannot replace SAST, a security audit or the test runner status.
 

@@ -1,6 +1,6 @@
 # CIFuse GitHub Action
 
-CIFuse CI log triage groups repeated failure diagnostics, preserves log evidence, optionally verifies code references, and compares reports. Free, MIT licensed, no model or API key needed for local analysis.
+CIFuse groups repeated diagnostics, records log line references, optionally verifies source locations and compares reports. The Action omits log and source excerpts. Inspect the original log privately using the CLI's terminal-only `--local-details` mode. Local analysis requires no model or API key.
 
 ## Complete installation
 

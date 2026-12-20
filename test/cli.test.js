@@ -5,6 +5,48 @@ import {mkdtemp,writeFile,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 const cli=(...args)=>spawnSync(process.execPath,['bin/cifuse.js',...args],{encoding:'utf8'});
+test('local TTY distinguishes TS2322 messages at one position while exports stay private',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'cifuse-local-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const file=join(dir,'test.log'),baseline=join(dir,'previous.json');
+  await writeFile(file,[
+    'TOKEN=neverDisplayThis',
+    'src/a.ts(8,2): error TS2322: Type AlphaType is not assignable to BetaType.',
+    'src/a.ts(8,2): error TS2322: Type GammaType is not assignable to DeltaType.'
+  ].join('\n'));
+  const json=cli(file,'--format','json');
+  assert.equal(json.status,0);
+  await writeFile(baseline,json.stdout);
+  const report=JSON.parse(json.stdout);
+  assert.equal(report.findings.length,2);
+  for(const finding of report.findings){
+    assert.deepEqual(finding.diagnosis.evidence,[finding.title]);
+    assert.deepEqual(finding.locations[0].context,[]);
+  }
+  const env={...process.env};
+  delete env.CI;
+  delete env.GITHUB_ACTIONS;
+  // Exercise the same stdout gate on Windows and POSIX without a PTY dependency.
+  const tty=(args,extra={})=>spawnSync(process.execPath,[
+    '--import','data:text/javascript,'+encodeURIComponent("Object.defineProperty(process.stdout,'isTTY',{value:true})"),
+    'bin/cifuse.js',file,...args
+  ],{env:{...env,...extra},encoding:'utf8'});
+  const local=tty(['--local-details','--baseline',baseline,'--fail-on','new']);
+  assert.equal(local.status,0,local.stderr);
+  assert.match(local.stdout,/^  > src\/a\.ts\(8,2\): .*AlphaType.*BetaType/m);
+  assert.match(local.stdout,/^  > .*GammaType.*DeltaType/m);
+  assert.equal(local.stdout.match(/· existing/g)?.length,2);
+  assert.doesNotMatch(local.stdout,/neverDisplayThis/);
+  for(const result of [json,cli(file),tty([]),tty(['--format','markdown'])])
+    assert.doesNotMatch(result.stdout,/AlphaType|GammaType|neverDisplayThis/);
+  for(const result of [cli(file,'--local-details'),tty(['--local-details','--format','json']),
+    tty(['--format','markdown','--local-details']),tty(['--local-details'],{CI:'true'}),
+    tty(['--local-details'],{GITHUB_ACTIONS:'true'})]){
+    assert.equal(result.status,2);
+    assert.equal(result.stdout,'');
+    assert.doesNotMatch(result.stderr,/AlphaType|GammaType|neverDisplayThis/);
+  }
+});
 test('demo produces parseable JSON',()=>{const r=cli('--demo','--format','json');assert.equal(r.status,0);assert.equal(JSON.parse(r.stdout).summary.signals,8);});
 test('threshold and invalid arguments use distinct exit codes',()=>{assert.equal(cli('--demo','--fail-on','findings').status,1);for(const args of [['--nope'],['--demo','--format','xml'],['--demo','--lang','xx'],['--demo','--fail-on','new'],['absent.log']])assert.equal(cli(...args).status,2);});
 test('stdin redacts and Portuguese works',()=>{const r=spawnSync(process.execPath,['bin/cifuse.js','-','--lang','pt-BR'],{input:'Error: TOKEN=veryprivate',encoding:'utf8'});assert.equal(r.status,0);assert.ok(!r.stdout.includes('veryprivate'));assert.match(r.stdout,/relatório/);});

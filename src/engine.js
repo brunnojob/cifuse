@@ -124,8 +124,18 @@ export function analyze(sources, {lang='en', baseline}={}) {
   return {schemaVersion:1,lang:locale?'pt-BR':'en',summary:{files:sources.length,lines,signals:findings.reduce((n,f)=>n+f.count,0),groups:findings.length,new:baseline?findings.filter(f=>f.status==='new').length:null,resolved:baseline?[...previous].filter(s=>!current.has(s)).length:null},findings,errorGroups:grouped};
 }
 const escapeMd = s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])).replace(/([\\`*_{}\[\]()#+!|])/g,'\\$1').replace(/[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/g,' ').replace(/[@~]/g,c=>'&#'+c.charCodeAt(0)+';');
-function appendEvidence(rows, finding, locations, pt, sourcePath) {
+const terminalText = text => text.replace(/[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/g, ' ');
+function appendEvidence(rows, finding, locations, pt, sourcePath, details) {
   rows.push(escapeMd(finding.title), '', escapeMd(finding.hint), '');
+  if (details) {
+    const first = locations[0];
+    const context = first?.context;
+    const active = first?.line === 1 ? 0 : 1;
+    if (context?.length) {
+      context.forEach((line, i) => rows.push((i === active ? '  > ' : '    ') + terminalText(line)));
+    } else rows.push('  > ' + terminalText(finding.evidence));
+    rows.push('');
+  }
   if (finding.diagnosis?.rootCause) {
     rows.push(`**${pt ? 'Causa provável' : 'Likely cause'}** · ${escapeMd(finding.diagnosis.rootCause.explanation)}`, '');
   }
@@ -133,6 +143,8 @@ function appendEvidence(rows, finding, locations, pt, sourcePath) {
     if (sourcePath && sourcePath !== location.path) continue;
     const verified = location.verified ? (pt ? 'verificado' : 'verified') : (pt ? 'não verificado' : 'unverified');
     rows.push(`- ${pt ? 'Código' : 'Code'}: ${escapeMd(location.path)}:${location.line} (${verified})${location.url ? ' ' + location.url : ''}`);
+    if (details && location.verified)
+      for (const line of location.snippet) rows.push(`    ${line.line}: ${terminalText(line.text)}`);
   }
   for (const diagnostic of finding.codeDiagnostics || []) {
     if (sourcePath && sourcePath !== diagnostic.path) continue;
@@ -143,6 +155,16 @@ function appendEvidence(rows, finding, locations, pt, sourcePath) {
 }
 
 export function markdown(report) {
+  return renderReport(report, false);
+}
+
+// Keep the original grouping keys local. Only the export boundary reconciles hashed baselines.
+export function terminalReport(local, shared) {
+  const findings = local.findings.map((f, i) => ({...f, status: shared.findings[i].status}));
+  return renderReport({...local, findings, summary: shared.summary}, true);
+}
+
+function renderReport(report, details) {
   const pt = report.lang === 'pt-BR';
   const groupCount = report.errorGroups?.length ?? report.summary.groups;
   const rows = [
@@ -160,7 +182,7 @@ export function markdown(report) {
   if (!report.errorGroups) {
     for (const finding of report.findings) {
       rows.push(`## ${escapeMd(finding.title)} (${finding.count})`, '');
-      appendEvidence(rows, finding, finding.locations, pt);
+      appendEvidence(rows, finding, finding.locations, pt, undefined, details);
     }
     return rows.join('\n');
   }
@@ -181,7 +203,7 @@ export function markdown(report) {
         rows.push(`**×${entry.count}**${status ? ' · ' + status : ''}`, '');
         const retained = entry.locationIndexes.map(index => finding.locations[index]);
         const locations = retained.length ? retained : [entry.firstLocation];
-        appendEvidence(rows, finding, locations, pt, file.kind === 'source' ? file.path : undefined);
+        appendEvidence(rows, finding, locations, pt, file.kind === 'source' ? file.path : undefined, details);
       }
     }
   }

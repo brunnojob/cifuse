@@ -33,7 +33,7 @@ async function main(){
     const report=JSON.parse(result.stdout),body=markdown(report);
     if(process.env.GITHUB_STEP_SUMMARY){
       const limit=900*1024,buffer=Buffer.from(body);
-      await appendFile(process.env.GITHUB_STEP_SUMMARY,buffer.length>limit?'\n\nReport truncated for GitHub summary limits. Download the JSON report for complete evidence.\n':body);
+      await appendFile(process.env.GITHUB_STEP_SUMMARY,buffer.length>limit?'\n\nSummary truncated. The redacted JSON report omits log and source excerpts. Inspect the original log locally with --local-details.\n':body);
     }
     if(process.env.GITHUB_OUTPUT)await appendFile(process.env.GITHUB_OUTPUT,`groups=${report.summary.groups}\nsignals=${report.summary.signals}\nnew=${report.summary.new??''}\nresolved=${report.summary.resolved??''}\n`);
     if(process.env.CIFUSE_OUTPUT){await writeNew(process.env.CIFUSE_OUTPUT,JSON.stringify(report,null,2),roots);if(process.env.GITHUB_OUTPUT)await appendFile(process.env.GITHUB_OUTPUT,`report=${process.env.CIFUSE_OUTPUT.replace(/[\r\n]/g,'')}\n`);}

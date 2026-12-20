@@ -2,12 +2,15 @@
 import {boundedRead,boundedText,inputPath} from '../src/io.js';
 import {enrich} from '../src/context.js';
 import {fileURLToPath} from 'node:url';
-import {analyze,markdown,MAX_BYTES,exportReport,parseBaseline} from '../src/engine.js';
+import {analyze,markdown,terminalReport,MAX_BYTES,exportReport,parseBaseline} from '../src/engine.js';
 const usage=`CIFuse 0.2.1 — evidence first CI triage
-Usage: cifuse [file.log ... | - | --demo] [--format json|markdown] [--lang en|pt-BR]
+Usage: cifuse [file.log ... | - | --demo] [--format json|markdown | --local-details] [--lang en|pt-BR]
               [--baseline report.json] [--fail-on findings|new]
 Exit: 0 completed, 1 threshold matched, 2 input/usage error.
 Input limit: 5 MiB with names, 100 files, 100000 lines, 16384 units/line, 5000 signatures. Analysis is offline by default.
+  --local-details             Show filtered log and source excerpts on a local TTY only.
+                              Cannot be redirected, used in CI or combined with --format.
+Default Markdown and JSON omit excerpts. JSON diagnosis.evidence contains the rule title only.
   --repo PATH                 Read tracked source/config files for context
   --repository OWNER/REPO     Link verified source locations (requires --commit)
   --commit SHA                Commit matching the supplied source checkout
@@ -17,7 +20,7 @@ Input limit: 5 MiB with names, 100 files, 100000 lines, 16384 units/line, 5000 s
   --open-pr                   Push validated repair and open PR (git/gh auth required)
 Validation executes project code. Only use trusted repositories and commands.`;
 async function main() {
-  const args=process.argv.slice(2), files=[],options={}; let format='markdown',failOn,repo,repository,commit,githubRun,command,fix=false,patchPath,openPr=false;
+  const args=process.argv.slice(2), files=[],options={}; let format,localDetails=false,failOn,repo,repository,commit,githubRun,command,fix=false,patchPath,openPr=false;
   const take=()=>{const value=args.shift();if(!value||value.startsWith('--'))throw Error('Missing option value');return value;};
   while(args.length) {
     const arg=args.shift();
@@ -32,6 +35,7 @@ async function main() {
     else if(arg==='--patch')patchPath=inputPath(take());
     else if(arg==='--open-pr')openPr=true;
     else if(arg==='--format')format=take();
+    else if(arg==='--local-details')localDetails=true;
     else if(arg==='--lang')options.lang=take();
     else if(arg==='--baseline')options.baseline=parseBaseline(await boundedRead(take()));
     else if(arg==='--fail-on')failOn=take();
@@ -39,7 +43,9 @@ async function main() {
     else if(arg.startsWith('-')&&arg!=='-')throw Error('Unknown option');
     else files.push(arg);
   }
-  if(!['json','markdown'].includes(format))throw Error('Format must be json or markdown');
+  if(localDetails && (format || !process.stdout.isTTY || process.env.CI || process.env.GITHUB_ACTIONS))
+    throw Error('--local-details requires a local interactive terminal without --format or CI');
+  if(format && !['json','markdown'].includes(format))throw Error('Format must be json or markdown');
   if(options.lang&&!['en','pt-BR'].includes(options.lang))throw Error('Language must be en or pt-BR');
   if(failOn&&!['findings','new'].includes(failOn))throw Error('Threshold must be findings or new');
   if(failOn==='new'&&!options.baseline)throw Error('--fail-on new requires --baseline');
@@ -65,14 +71,15 @@ async function main() {
   const code=repo?await readRepository(repo):{};
   if(repo&&commit&&git(repo,['rev-parse','HEAD'])!==commit)throw Error('Source checkout must match --commit / workflow head SHA');
   if(repo&&commit&&git(repo,['status','--porcelain','--untracked-files=no']))throw Error('Source links require an unmodified checkout');
-  let report=enrich(analyze(sources,options),code,{repository,commit});
+  const report=enrich(analyze(sources,options),code,{repository,commit});
   const {repair,validateCommand}=fix||command?await import('../src/repair.js'):{};
   if(fix)report.repair=await repair(repo,report,{command,patchPath,openPr,repository});
   else if(command)report.validation=validateCommand(command,repo);
   if((report.validation&&!report.validation.passed)||(report.repair&&report.repair.status!=='validated'))process.exitCode=1;
-  report=await exportReport(report,options.baseline);
-  console.log(format==='json'?JSON.stringify(report,null,2):markdown(report));
-  if((failOn==='findings'&&report.findings.length)||(failOn==='new'&&report.summary.new))process.exitCode=1;
+  const shared=await exportReport(report,options.baseline);
+  console.log(localDetails ? terminalReport(report,shared) :
+    format==='json' ? JSON.stringify(shared,null,2) : markdown(shared));
+  if((failOn==='findings'&&shared.findings.length)||(failOn==='new'&&shared.summary.new))process.exitCode=1;
 }
 process.stdout.on('error',e=>process.exit(e.code==='EPIPE'?(process.exitCode||0):2));
 process.once('SIGINT',()=>process.exit(130));

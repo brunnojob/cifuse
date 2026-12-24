@@ -6,6 +6,7 @@
 | lockfile-drift | ERR_PNPM_OUTDATED_LOCKFILE |
 | missing-module | ModuleNotFoundError, Cannot find module |
 | type-error | TS2322, Rust error[E0308] |
+| maven-compilation | `[ERROR] COMPILATION ERROR`, Maven compiler goal with `Compilation failure`. A `BUILD FAILURE` footer alone provides no compiler evidence. |
 | test-failure | AssertionError, FAIL test/path |
 | permission-denied | EACCES, Permission denied |
 | network-failure | ECONNREFUSED, ENOTFOUND |

@@ -77,5 +77,74 @@ test('accepts v1 baselines that only have flat signatures', () => {
   assert.equal(report.errorGroups.length, 2);
 });
 
-const samples={'dependency-conflict':'npm ERR! ERESOLVE unable to resolve dependency tree','lockfile-drift':'ERR_PNPM_OUTDATED_LOCKFILE','missing-module':"Cannot find module 'foo'",'type-error':'src/a.ts(1,2): error TS2322: broken','test-failure':'AssertionError: expected true','permission-denied':'EACCES: access denied','network-failure':'ENOTFOUND registry.example','disk-full':'No space left on device','memory-limit':'JavaScript heap out of memory','command-missing':'tool: command not found','timeout':'TimeoutError: wait failed','generic-error':'fatal: unknown problem'};
+test('recognizes Maven compiler evidence and preserves the log location', () => {
+  const log = [
+    '[ERROR] COMPILATION ERROR :',
+    '[ERROR] src/main/java/Example.java:[3,5] cannot find symbol',
+    '[INFO] BUILD FAILURE',
+    '[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.11.0:compile (default-compile) on project demo: Compilation failure'
+  ].join('\n');
+  const report = scan(log);
+  assert.deepEqual(report.findings.map(finding => finding.rule), ['maven-compilation', 'maven-compilation']);
+  assert.deepEqual(report.findings.map(finding => finding.locations[0].line), [1, 4]);
+  assert.match(report.findings[0].hint, /Inspect the compiler messages/);
+});
+
+test('includes a Portuguese hint for a failed Maven testCompile goal', () => {
+  const report = scan(
+    '[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.11.0:testCompile (default-testCompile) on project demo: Compilation failure',
+    {lang:'pt-BR'}
+  );
+  assert.equal(report.findings[0].rule, 'maven-compilation');
+  assert.equal(report.findings[0].title, 'Falha de compilação Maven');
+  assert.match(report.findings[0].hint, /mensagens do compilador/);
+});
+
+test('does not report Maven compilation for test failures, generic failures, or successful builds', () => {
+  const testFailure = scan('[ERROR] There are test failures.\n[INFO] BUILD FAILURE');
+  const otherFailure = scan('[ERROR] BUILD FAILURE\n[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.2.5:test (default-test) on project demo: There are test failures.');
+  const success = scan('[INFO] Compiling 2 source files to target/classes\n[INFO] BUILD SUCCESS');
+  assert.equal(testFailure.summary.groups, 0);
+  assert.deepEqual(otherFailure.findings.map(finding => finding.rule), ['test-failure']);
+  assert.equal(success.summary.groups, 0);
+});
+
+const samples={'dependency-conflict':'npm ERR! ERESOLVE unable to resolve dependency tree','lockfile-drift':'ERR_PNPM_OUTDATED_LOCKFILE','missing-module':"Cannot find module 'foo'",'type-error':'src/a.ts(1,2): error TS2322: broken','maven-compilation':'[ERROR] COMPILATION ERROR :','test-failure':'AssertionError: expected true','permission-denied':'EACCES: access denied','network-failure':'ENOTFOUND registry.example','disk-full':'No space left on device','memory-limit':'JavaScript heap out of memory','command-missing':'tool: command not found','timeout':'TimeoutError: wait failed','generic-error':'fatal: unknown problem'};
 for(const rule of rules)test(`recognizes ${rule.id}`,()=>assert.equal(scan(samples[rule.id]).findings[0].rule,rule.id));
+const pythonTraceback=`Traceback (most recent call last):
+  File "app/main.py", line 3, in <module>
+    import requests
+ModuleNotFoundError: No module named 'requests'`;
+test('recognizes a Python ModuleNotFoundError traceback with source line, grouping and context',()=>{const r=scan(pythonTraceback);assert.equal(r.findings.length,1);const f=r.findings[0];assert.equal(f.rule,'missing-module');assert.equal(f.count,1);assert.equal(f.locations[0].line,4);assert.deepEqual(f.locations[0].context,['    import requests',"ModuleNotFoundError: No module named 'requests'"]);});
+test('groups repeated Python import failures without merging distinct modules', () => {
+  const requestsError = "ModuleNotFoundError: No module named 'requests'";
+  const report = scan([requestsError, requestsError, "ModuleNotFoundError: No module named 'pandas'"].join('\n'));
+  assert.deepEqual(report.findings.map(finding => finding.count), [2, 1]);
+  assert.deepEqual(report.findings[0].locations.map(location => location.line), [1, 2]);
+});
+test('ImportError without a module name is not claimed as a missing module',()=>{assert.equal(scan("ImportError: cannot import name 'helper' from 'app.utils'").summary.groups,0);});
+test('prose quoting the Python phrases is not a failure',()=>{const r=scan(`The docs explain that a "No module named" message means the dependency
+was not installed, and that ModuleNotFoundError is raised by Python.
+FAQ: What does "No module named requests" mean? It means ModuleNotFoundError.`);assert.equal(r.summary.groups,0);});
+test('unquoted prose mentioning No module named is not a failure',()=>{assert.equal(scan('The tutorial says No module named requests can be confusing.').summary.groups,0);});
+test('bare line-start No module named still matches',()=>{assert.equal(scan("No module named 'django'").findings[0].rule,'missing-module');});
+test('recognizes ImportError and qualified Python exceptions at the start of cleaned lines', () => {
+  const report = scan("ImportError: No module named 'requests'\n2026-01-01T10:01:00Z builtins.ModuleNotFoundError: No module named 'pandas'");
+  assert.deepEqual(report.findings.map(finding => finding.rule), ['missing-module', 'missing-module']);
+});
+
+test('ignores complete Python exception forms embedded in prose', () => {
+  const report = scan([
+    `The guide shows "ImportError: No module named 'requests'" as an example.`,
+    'The guide explains ModuleNotFoundError: install the dependency first.'
+  ].join('\n'));
+  assert.equal(report.summary.groups, 0);
+});
+
+test('recognizes ENOTFOUND as a DNS error code without matching embedded text', () => {
+  const report = scan('getaddrinfo ENOTFOUND registry.example\nprefixENOTFOUNDsuffix');
+  assert.deepEqual(report.findings.map(finding => finding.rule), ['network-failure']);
+  assert.deepEqual(report.findings[0].locations.map(location => location.line), [1]);
+});
+
+test('successful Python run produces no findings',()=>{assert.equal(scan('python -m pytest\nAll dependencies imported\nOK').summary.groups,0);});

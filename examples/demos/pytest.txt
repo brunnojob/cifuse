@@ -1,0 +1,3 @@
+=========================== short test summary info ============================
+FAILED tests/test_cart.py::test_quantity - assert 3 == 2
+FAILED tests/test_cart.py::test_subtotal - assert 12 == 8

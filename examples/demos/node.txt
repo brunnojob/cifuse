@@ -1,0 +1,4 @@
+TAP version 13
+Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'demo-theme' imported from src/render.js
+Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'demo-theme' imported from src/render.js
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal

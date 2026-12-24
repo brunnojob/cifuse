@@ -3,8 +3,9 @@ import {boundedRead,boundedText,inputPath} from '../src/io.js';
 import {enrich} from '../src/context.js';
 import {fileURLToPath} from 'node:url';
 import {analyze,markdown,terminalReport,MAX_BYTES,exportReport,parseBaseline} from '../src/engine.js';
+const demoStacks=['node','pytest','go','cargo'];
 const usage=`CIFuse 0.2.1 — evidence first CI triage
-Usage: cifuse [file.log ... | - | --demo] [--format json|markdown | --local-details] [--lang en|pt-BR]
+Usage: cifuse [file.log ... | - | --demo [${demoStacks.join('|')}]] [--format json|markdown | --local-details] [--lang en|pt-BR]
               [--baseline report.json] [--fail-on findings|new]
 Exit: 0 completed, 1 threshold matched, 2 input/usage error.
 Input limit: 5 MiB with names, 100 files, 100000 lines, 16384 units/line, 5000 signatures. Analysis is offline by default.
@@ -39,7 +40,11 @@ async function main() {
     else if(arg==='--lang')options.lang=take();
     else if(arg==='--baseline')options.baseline=parseBaseline(await boundedRead(take()));
     else if(arg==='--fail-on')failOn=take();
-    else if(arg==='--demo')files.push(fileURLToPath(new URL('../examples/build.log',import.meta.url)));
+    else if(arg==='--demo'){
+      // Only consume known stack names: a file or stdin can follow the default demo.
+      const sample=demoStacks.includes(args[0])?`demos/${args.shift()}.txt`:'build.log';
+      files.push(fileURLToPath(new URL(`../examples/${sample}`,import.meta.url)));
+    }
     else if(arg.startsWith('-')&&arg!=='-')throw Error('Unknown option');
     else files.push(arg);
   }

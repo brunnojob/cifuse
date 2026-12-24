@@ -1,5 +1,5 @@
 import {createReadStream} from 'node:fs';
-import {lstat,mkdir,realpath,writeFile} from 'node:fs/promises';
+import {appendFile,lstat,mkdir,realpath,writeFile} from 'node:fs/promises';
 import {dirname,isAbsolute,relative,resolve,sep} from 'node:path';
 import {MAX_BYTES} from './engine.js';
 
@@ -42,6 +42,12 @@ export async function boundedRead(path,limit=MAX_BYTES){
   await checkDirectory(dirname(full));
   if(!s.isFile()||s.size>limit)throw Error('Expected a bounded regular file without symlinks');
   return boundedText(createReadStream(full),limit);
+}
+
+export async function appendSummary(body){
+  if(!process.env.GITHUB_STEP_SUMMARY)return;
+  const limit=900*1024;
+  await appendFile(process.env.GITHUB_STEP_SUMMARY,Buffer.byteLength(body)>limit?'\n\nSummary truncated. The redacted JSON report omits log and source excerpts. Inspect the original log locally with --local-details.\n':body);
 }
 
 export async function writeNew(path,text,roots=[]){

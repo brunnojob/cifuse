@@ -158,6 +158,32 @@ export function markdown(report) {
   return renderReport(report, false);
 }
 
+const commandText = text => terminalText(String(text)).replace(/%/g, '%25');
+const commandProperty = text => commandText(text).replace(/:/g, '%3A').replace(/,/g, '%2C');
+
+// One GitHub workflow command per error group and file.
+export function annotations(report) {
+  const pt = report.lang === 'pt-BR';
+  const findings = new Map(report.findings.map(finding => [finding.signature, finding]));
+  const rows = [];
+  for (const group of report.errorGroups) {
+    const title = group.code ? `${group.code} · ${group.title}` : group.title;
+    for (const file of group.files) {
+      const entry = file.findings[0];
+      const finding = findings.get(entry.signature);
+      const location = file.kind === 'source' && finding.codeLocations?.find(l => l.path === file.path);
+      const properties = [
+        ...(location ? [`file=${commandProperty(location.path)}`, `line=${location.line}`] : []),
+        `title=${commandProperty(title)}`
+      ];
+      const log = `${entry.firstLocation.file}:${entry.firstLocation.line}`;
+      const source = file.kind === 'source' && !location ? file.path + ' · ' : '';
+      rows.push(`::error ${properties.join(',')}::${commandText(`${source}×${file.count} · ${finding.hint} (${pt ? 'primeira ocorrência' : 'first seen'}: ${log})`)}`);
+    }
+  }
+  return rows.join('\n');
+}
+
 // Keep the original grouping keys local. Only the export boundary reconciles hashed baselines.
 export function terminalReport(local, shared) {
   const findings = local.findings.map((f, i) => ({...f, status: shared.findings[i].status}));

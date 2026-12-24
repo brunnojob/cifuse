@@ -4,6 +4,7 @@ import {spawnSync} from 'node:child_process';
 import {mkdtemp,writeFile,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {annotations} from '../src/engine.js';
 const cli=(...args)=>spawnSync(process.execPath,['bin/cifuse.js',...args],{encoding:'utf8'});
 test('local TTY distinguishes TS2322 messages at one position while exports stay private',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'cifuse-local-'));
@@ -68,4 +69,50 @@ test('Action rejects conflicting sources and invalid comment settings',()=>{
  for(const env of [{CIFUSE_LOG:'examples/build.log',CIFUSE_RUN:'a/b/1'},{CIFUSE_LOG:'examples/build.log',CIFUSE_COMMENT:'yes'},{CIFUSE_LOG:'examples/build.log',CIFUSE_OUTPUT:'bad\noutput'}]){
  const r=spawnSync(process.execPath,['src/action.js'],{env:{...process.env,...env},encoding:'utf8'});assert.notEqual(r.status,0);
  }
+});
+test('GitHub format prints one redacted annotation per error group and file',()=>{
+  const r=spawnSync(process.execPath,['bin/cifuse.js','-','--format','github'],{encoding:'utf8',input:[
+    'src/a.ts(8,2): error TS2322: TOKEN=neverDisplayThis AlphaType',
+    'src/a.ts(9,2): error TS2322: Type GammaType is not assignable to DeltaType.',
+    'src/b,c.ts(3,1): error TS2304: Cannot find name 100%.',
+    'ENOSPC: no space left on device'
+  ].join('\n')});
+  assert.equal(r.status,0,r.stderr);
+  const rows=r.stdout.trimEnd().split('\n');
+  assert.equal(rows.length,3);
+  assert.match(rows[0],/^::error file=src\/a\.ts,line=8,title=TS2322 · [^:,]+::×2 · .+first seen: stdin:1\)$/);
+  assert.match(rows[2],/^::error title=[^:,]+::×1 · .+first seen: stdin:4\)$/);
+  assert.doesNotMatch(r.stdout,/neverDisplayThis|AlphaType|GammaType/);
+});
+test('GitHub annotations escape workflow command syntax',()=>{
+  const finding={signature:'s',title:'a:b,c%\r\n::warning::x',hint:'100%\r\n::set-output name=x::y',codeLocations:[{path:'src/a,b:c%.ts',line:4}]};
+  const file=(path,kind)=>({path,kind,count:1,findings:[{signature:'s',firstLocation:{file:'x\n::error::y',line:1}}]});
+  const rows=annotations({lang:'en',findings:[finding],errorGroups:[{code:null,title:finding.title,files:[file('src/a,b:c%.ts','source'),file('/abs/z.ts','source')]}]}).split('\n');
+  assert.equal(rows.length,2);
+  assert.ok(rows[0].startsWith('::error file=src/a%2Cb%3Ac%25.ts,line=4,title=a%3Ab%2Cc%25  %3A%3Awarning%3A%3Ax::×1 · 100%25  ::set-output'));
+  assert.match(rows[1],/^::error title=[^,]+::\/abs\/z\.ts · ×1/);
+});
+test('GitHub format prints nothing without findings',()=>{
+  const r=spawnSync(process.execPath,['bin/cifuse.js','-','--format','github'],{input:'all good',encoding:'utf8'});
+  assert.equal(r.status,0);assert.equal(r.stdout,'');
+});
+test('summary option appends the redacted report only when the variable is set',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'cifuse-summary-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const summary=join(dir,'summary');
+  await writeFile(summary,'before\n');
+  const run=extra=>{
+    const env={...process.env,...extra};
+    if(!extra.GITHUB_STEP_SUMMARY)delete env.GITHUB_STEP_SUMMARY;
+    return spawnSync(process.execPath,['bin/cifuse.js','-','--format','github','--summary','--lang','pt-BR','--fail-on','findings'],
+      {input:'src/a.ts(8,2): error TS2322: TOKEN=neverDisplayThis',encoding:'utf8',env});
+  };
+  assert.equal(run({}).status,1);
+  assert.equal(await readFile(summary,'utf8'),'before\n');
+  const r=run({GITHUB_STEP_SUMMARY:summary});
+  assert.equal(r.status,1,r.stderr);
+  assert.match(r.stdout,/^::error .*primeira ocorrência/);
+  const text=await readFile(summary,'utf8');
+  assert.match(text,/^before\n# CIFuse — relatório de falhas/);
+  assert.doesNotMatch(text,/neverDisplayThis/);
 });

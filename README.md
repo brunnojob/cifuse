@@ -29,6 +29,14 @@ npx --yes github:brunnojob/cifuse#362f5270d5082f8776ff51dc5aa6316f34d2df89 build
 npx --yes github:brunnojob/cifuse#362f5270d5082f8776ff51dc5aa6316f34d2df89 next.log --baseline report.json --fail-on new
 ```
 
+In a GitHub Actions step, add annotations and a job summary without the Action wrapper:
+
+```sh
+node bin/cifuse.js build.log --format github --summary
+```
+
+`--format github` prints one `::error` command per error group and file. `--summary` appends the Markdown report to `GITHUB_STEP_SUMMARY` and does nothing when it is unset. Both omit log and source excerpts.
+
 - Groups repeated diagnostics with separate log and verified code locations.
 - Inspects relative imports, dependency declarations and project setup context.
 - Reproduces supported failures, generates a repair patch and checks tests before/after.

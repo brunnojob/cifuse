@@ -21,6 +21,14 @@ npx --yes github:brunnojob/cifuse#362f5270d5082f8776ff51dc5aa6316f34d2df89 build
 npx --yes github:brunnojob/cifuse#362f5270d5082f8776ff51dc5aa6316f34d2df89 novo.log --baseline anterior.json --fail-on new
 ```
 
+Em uma etapa do GitHub Actions, gere anotações e o resumo do job sem o wrapper da Action:
+
+```sh
+node bin/cifuse.js build.log --format github --summary
+```
+
+`--format github` imprime um comando `::error` por grupo de erro e arquivo. `--summary` acrescenta o relatório Markdown a `GITHUB_STEP_SUMMARY` e não faz nada quando a variável não está definida. Ambos omitem trechos de logs e de código.
+
 - Agrupa diagnósticos por código ou categoria e depois por arquivo. A contagem inclui todas as ocorrências.
 - Reconhece 12 famílias de padrões de compilação, dependências, testes e infraestrutura.
 - Compara assinaturas novas, existentes e resolvidas entre relatórios.

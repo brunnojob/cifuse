@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add `--format github` annotations and `--summary` for the job summary (#14).
 - Pin workflows, confine report files and bound GitHub requests. Log imports follow one approved HTTPS redirect without the token.
 - Omit raw evidence from exported reports, keep v1 baseline comparison and discard session state on Clear. Require fresh output files and an HTTPS origin for PR creation.
 

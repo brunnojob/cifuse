@@ -61,3 +61,24 @@ test('inspects source imports and declared dependencies using supplied code',()=
  const dependency=enrich(scan("Cannot find module 'react/jsx-runtime'"),{'package.json':'{"dependencies":{"react":"^19.0.0"}}'}).findings[0].dependency;
  assert.deepEqual(dependency,{name:'react',declared:true,version:'^19.0.0'});
 });
+
+test('recognizes relative-import-case with Node error-code and location prefixes', () => {
+  const files = {
+    'src/index.ts': "import { value } from './Helper';\nexport { value };",
+    'src/helper.ts': 'export const value = 1;'
+  };
+  for (const log of [
+    "Error: Cannot find module './Helper' imported from src/index.ts:1:23",
+    "Error [ERR_MODULE_NOT_FOUND]: Cannot find module './Helper' imported from src/index.ts:1:23",
+    "src/index.ts:1:23: Error: Cannot find module './Helper'"
+  ]) {
+    const report = enrich(scan(log), files);
+    const finding = report.findings[0];
+    assert.equal(finding.codeLocations[0].verified, true);
+    assert.equal(finding.codeDiagnostics[0].status, 'case-mismatch');
+    assert.equal(finding.diagnosis.rootCause.kind, 'relative-import-case');
+    assert.equal(report.investigation.confidence, 'strong-pattern');
+  }
+  const wrapped = enrich(scan("Wrapper: Cannot find module './Helper' imported from src/index.ts:1:23"), files);
+  assert.equal(wrapped.findings[0].diagnosis.rootCause, undefined);
+});

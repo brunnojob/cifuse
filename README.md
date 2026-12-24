@@ -19,14 +19,14 @@ A failed build often means scrolling through the same errors, copying evidence i
 Run the bundled example with Node.js 22+ and Git:
 
 ```sh
-npx --yes github:brunnojob/cifuse --demo
+npx --yes github:brunnojob/cifuse#362f5270d5082f8776ff51dc5aa6316f34d2df89 --demo
 ```
 
 Requires Node.js 22+ and Git for the GitHub install. The initial install downloads source; local log analysis makes no network requests. Optional GitHub imports use the API. No npm registry release is required.
 
 ```sh
-npx --yes github:brunnojob/cifuse build.log --format json > report.json
-npx --yes github:brunnojob/cifuse next.log --baseline report.json --fail-on new
+npx --yes github:brunnojob/cifuse#362f5270d5082f8776ff51dc5aa6316f34d2df89 build.log --format json > report.json
+npx --yes github:brunnojob/cifuse#362f5270d5082f8776ff51dc5aa6316f34d2df89 next.log --baseline report.json --fail-on new
 ```
 
 - Groups repeated diagnostics with separate log and verified code locations.
@@ -59,6 +59,23 @@ Repair currently handles unambiguous relative import casing mismatches. It uses 
 
 See [the complete workflow, statuses and limits](docs/REPAIR.md). Run `npm run benchmark` for the small, reproducible tool-diagnostic corpus, including successful negative controls.
 
+## Privacy and limits
+
+The pinned source and v0.2.1 Action examples predate this hardening. Review and update both pins after merging. Local files, stdin and demo need no network after installation. Only enable validation on trusted checkouts.
+
+For private triage in this checkout, run `node bin/cifuse.js build.log --local-details`. The interactive terminal marks the first retained matching line with `>` and shows neighboring lines. Add `--repo .` for verified source snippets. The Workbench also keeps details in memory. Filtering is best effort. Keep your screen private. This mode rejects redirected stdout, CI and explicit `--format` options.
+
+Default Markdown, JSON, downloads, Action summaries and comments omit log excerpts, source snippets and validation output. In v1 JSON, `evidence` holds the rule title, `diagnosis.evidence` holds an array with that title, and context and snippet arrays are empty. File names, paths, import names, versions and explicit repair patches can still contain private information. Use `exportReport` before sharing in-memory results. Exported signatures are deterministic SHA-256 digests of normalized signatures. The CLI and browser compare both old and new baselines.
+
+Limits are 100 text logs totaling 5 MiB with names, 100,000 lines, 16,384 UTF-16 units per line, 4,096 per label and 5,000 signatures. Retained evidence is limited to 10 locations per signature and 5,000,000 units of labels and evidence. Source inspection considers 500 files, 128 KiB each, 4 MiB total, 2,000 import diagnostics and 10,000 combined locations and diagnostics. The 12 heuristic rules cannot replace SAST, a security audit or the test runner status.
+
+| Action operation | Minimum permissions |
+| --- | --- |
+| Local log already supplied | None |
+| Checkout for context | contents read |
+| Private run | actions read |
+| Comment on current PR | pull-requests write |
+
 ## GitHub Action
 
 Install **CIFuse CI log triage** from [GitHub Marketplace](https://github.com/marketplace/actions/cifuse-ci-log-triage). Free and MIT licensed. See the [Action guide](docs/ACTION.md) for every input/output, permissions, fork PRs and troubleshooting.
@@ -67,10 +84,10 @@ Capture an existing command's output and keep its original failure status. Run C
 
 ```yaml
 steps:
-  - uses: actions/checkout@v4
+  - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
     with:
       persist-credentials: false
-  - uses: actions/setup-node@v4
+  - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
     with:
       node-version: '22'
   - name: Test and capture log
@@ -80,7 +97,7 @@ steps:
       npm test 2>&1 | tee build.log
   - name: Summarize failure evidence
     if: ${{ !cancelled() && hashFiles('build.log') != '' }}
-    uses: brunnojob/cifuse@v0.2.1
+    uses: brunnojob/cifuse@6a38b949f2607b472327631c15b685dff4a6b7e3 # v0.2.1
     with:
       log: build.log
       lang: en
@@ -91,7 +108,7 @@ The Action appends the report to the job summary. By default it reads one local 
 The default JSON artifact path is `cifuse-report.json`. Use a step `id` to access `outputs.report`, `outputs.groups`, `outputs.signals`, `outputs.new` and `outputs.resolved`.
 
 ```yaml
-  - uses: actions/upload-artifact@v4
+  - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
     if: ${{ always() && hashFiles('cifuse-report.json') != '' }}
     with:
       name: cifuse-report
@@ -105,12 +122,12 @@ permissions:
   contents: read
   pull-requests: write
 steps:
-  - uses: actions/checkout@v4
+  - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
     with:
       ref: ${{ github.event.pull_request.head.sha }}
       persist-credentials: false
   # Run your existing test step and capture build.log first.
-  - uses: brunnojob/cifuse@v0.2.1
+  - uses: brunnojob/cifuse@6a38b949f2607b472327631c15b685dff4a6b7e3 # v0.2.1
     if: ${{ !cancelled() && hashFiles('build.log') != '' }}
     with:
       log: build.log
@@ -143,7 +160,7 @@ npm test
 npm run build
 ```
 
-Serve `dist/` with any static server to try the website locally. Both browser and CLI import `src/engine.js`; the website defaults to English and offers a persistent PT-BR language switch. Only the language preference is stored; logs, source files and reports are not persisted by the application.
+Serve `dist/` with any static server to try the website locally. Both browser and CLI import `src/engine.js`; the website defaults to English and offers a session-only PT-BR language switch. Serve on localhost or HTTPS for Web Crypto. The application keeps analysis data in memory.
 
 Start with [CONTRIBUTING.md](CONTRIBUTING.md), the [rule catalog](docs/RULES.md), or issues labelled `good first issue`. Sanitized real-world fixtures are especially useful. [Launch material](docs/LAUNCH.md) is ready to adapt for a community post.
 

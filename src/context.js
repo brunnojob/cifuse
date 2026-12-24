@@ -3,18 +3,26 @@ import {redact} from './engine.js';
 import {sourceLocations} from './locations.js';
 export {sourceLocations} from './locations.js';
 export function inspectImports(files) {
-  const paths=Object.keys(files),diagnostics=[];
+  const paths=new Set(Object.keys(files)),diagnostics=[],byCase=new Map();
+  for(const path of paths){
+    const key=path.toLowerCase();
+    if(!byCase.has(key))byCase.set(key,[]);
+    byCase.get(key).push(path);
+  }
   for(const [path,text] of Object.entries(files)) {
     if(!/\.[cm]?[jt]sx?$/.test(path))continue;
+    let line=1,offset=0;
     for(const m of text.matchAll(/\b(?:from\s*|import\s*\(\s*|require\s*\(\s*|import\s*)(['"])(\.[^'"\n]+)\1/g)) {
       const specifier=m[2],parts=(path.slice(0,path.lastIndexOf('/')+1)+specifier).split('/'),normalized=[];
       for(const part of parts){if(part==='..')normalized.pop();else if(part&&part!=='.')normalized.push(part);}
       const target=normalized.join('/'),extensions=['','.ts','.tsx','.js','.jsx','.mts','.mjs','/index.ts','/index.tsx','/index.js'];
       // TypeScript commonly imports emitted .js paths while the source is .ts.
       const emitted=/\.[cm]?js$/.test(target)?[target.replace(/\.js$/,'.ts').replace(/\.mjs$/,'.mts').replace(/\.cjs$/,'.cts')]:[];
-      if(extensions.some(ext=>paths.includes(target+ext))||emitted.some(p=>paths.includes(p)))continue;
-      const matches=[...new Set(extensions.flatMap(ext=>paths.filter(p=>p.toLowerCase()===(target+ext).toLowerCase())))];
-      diagnostics.push({path,line:text.slice(0,m.index).split('\n').length,specifier,status:matches.length===1?'case-mismatch':matches.length>1?'ambiguous':'unresolved-in-supplied-files',candidates:matches});
+      if(extensions.some(ext=>paths.has(target+ext))||emitted.some(p=>paths.has(p)))continue;
+      const matches=[...new Set(extensions.flatMap(ext=>byCase.get((target+ext).toLowerCase())||[]))];
+      if(diagnostics.length>=2000)throw Error('Too many import diagnostics');
+      line+=text.slice(offset,m.index).split('\n').length-1;offset=m.index;
+      diagnostics.push({path,line,specifier,status:matches.length===1?'case-mismatch':matches.length>1?'ambiguous':'unresolved-in-supplied-files',candidates:matches});
     }
   }
   return diagnostics;
@@ -51,16 +59,23 @@ export function enrich(report,files={}, {repository,commit}={}) {
   const pt=report.lang==='pt-BR',t=(en,br)=>pt?br:en;
   let pkg;try{pkg=JSON.parse(files['package.json']||'{}');}catch{}
   report.context={packageManager:pkg?.packageManager?redact(pkg.packageManager):null,node:pkg?.engines?.node?redact(pkg.engines.node):null,workflows:Object.keys(files).filter(p=>/^\.github\/workflows\/.*\.ya?ml$/.test(p)),sourceFiles:Object.keys(files).length,workflowSetup:Object.entries(files).filter(([p])=>/^\.github\/workflows\/.*\.ya?ml$/.test(p)).map(([path,text])=>({path,nodeVersions:[...text.matchAll(/node-version:\s*['"]?([\w.><=^~ -]+)/g)].map(m=>redact(m[1].trim())),runners:[...text.matchAll(/runs-on:\s*['"]?([\w.-]+)/g)].map(m=>m[1])}))};
-  const imports=inspectImports(files);
+  const imports=report.findings.some(f=>f.rule==='missing-module')?inspectImports(files):[];
+  const cache=new Map();
+  let total=0;
   for(const f of report.findings) {
     f.codeLocations=[];
     for(const loc of f.locations)for(const location of sourceLocations(loc.context.join('\n'))) {
       if(f.codeLocations.some(l=>l.path===location.path&&l.line===location.line))continue;
-      const content=files[location.path],lines=content?.split(/\r?\n/);
+      if(++total>10000)throw Error('Too many source locations');
+      if(!cache.has(location.path)&&Object.hasOwn(files,location.path))cache.set(location.path,files[location.path].split(/\r?\n/));
+      const lines=cache.get(location.path);
       const verified=!!lines&&location.line>0&&location.line<=lines.length;
-      f.codeLocations.push({...location,verified,snippet:verified?lines.slice(Math.max(0,location.line-3),location.line+2).map((text,i)=>({line:Math.max(1,location.line-2)+i,text:redact(text)})):[],url:verified&&/^[\w.-]+\/[\w.-]+$/.test(repository||'')&&/^[a-f0-9]{40}$/.test(commit||'')?`https://github.com/${repository}/blob/${commit}/${location.path.split('/').map(encodeURIComponent).join('/')}#L${location.line}`:null});
+      f.codeLocations.push({...location,verified,snippet:verified?lines.slice(Math.max(0,location.line-3),location.line+2).map((text,i)=>({line:Math.max(1,location.line-2)+i,text:redact(text.slice(0,1200))})):[],url:verified&&/^[\w.-]+\/[\w.-]+$/.test(repository||'')&&/^[a-f0-9]{40}$/.test(commit||'')?`https://github.com/${repository}/blob/${commit}/${location.path.split('/').map(encodeURIComponent).join('/')}#L${location.line}`:null});
     }
-    f.codeDiagnostics=imports.filter(d=>f.rule==='missing-module'&&(f.locations.some(l=>l.context.join('\n').includes(d.specifier))||f.codeLocations.some(l=>l.path===d.path&&Math.abs(l.line-d.line)<=2)));
+    const context=f.rule==='missing-module'?f.locations.flatMap(l=>l.context).join('\n'):'';
+    f.codeDiagnostics=f.rule!=='missing-module'?[]:imports.filter(d=>(context.includes(d.specifier)||f.codeLocations.some(l=>l.path===d.path&&Math.abs(l.line-d.line)<=2)));
+    total+=f.codeDiagnostics.length;
+    if(total>10000)throw Error("Too many source diagnostics");
     f.diagnosis={confidence:'pattern',evidence:[f.evidence],checks:[f.hint]};
     if(f.rule==='lockfile-drift'&&pkg)f.diagnosis.checks.push(t(`Project package manager: ${redact(pkg.packageManager||'not declared')}. Regenerate the matching lockfile and review the diff.`,`Gerenciador do projeto: ${redact(pkg.packageManager||'não declarado')}. Regenere o lockfile correspondente e revise o diff.`));
     if(f.rule==='command-missing'&&report.context.workflows.length)f.diagnosis.checks.push(t('Inspect tool setup and PATH in: ','Inspecione a instalação da ferramenta e PATH em: ')+report.context.workflows.join(', '));

@@ -21,10 +21,13 @@
     "type": "git",
     "url": "https://github.com/brunnojob/cifuse.git"
   },
+  "homepage": "https://github.com/brunnojob/cifuse#readme",
+  "bugs": "https://github.com/brunnojob/cifuse/issues",
   "files": [
-    "src",
-    "bin",
-    "examples"
+    "src/*.js",
+    "!src/action.js",
+    "bin/cifuse.js",
+    "examples/build.log"
   ],
   "keywords": [
     "ci",

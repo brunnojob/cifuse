@@ -24,6 +24,8 @@ npx --yes github:brunnojob/cifuse#362f5270d5082f8776ff51dc5aa6316f34d2df89 --dem
 
 Requires Node.js 22+ and Git for the GitHub install. The initial install downloads source; local log analysis makes no network requests. Optional GitHub imports use the API. No npm registry release is required.
 
+In this checkout, run `node bin/cifuse.js --demo pytest` to group two failing tests from a synthetic log. Choose `node`, `pytest`, `go` or `cargo` after `--demo`, or omit the name for the original mixed build. These samples run offline and don't require the selected toolchain.
+
 ```sh
 npx --yes github:brunnojob/cifuse#362f5270d5082f8776ff51dc5aa6316f34d2df89 build.log --format json > report.json
 npx --yes github:brunnojob/cifuse#362f5270d5082f8776ff51dc5aa6316f34d2df89 next.log --baseline report.json --fail-on new

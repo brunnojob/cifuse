@@ -1,0 +1,3 @@
+panic: test timed out after 30s
+FAIL    demo/queue    30.004s
+FAIL    demo/queue    30.007s

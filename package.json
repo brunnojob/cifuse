@@ -27,7 +27,8 @@
     "src/*.js",
     "!src/action.js",
     "bin/cifuse.js",
-    "examples/build.log"
+    "examples/build.log",
+    "examples/demos/*.txt"
   ],
   "keywords": [
     "ci",

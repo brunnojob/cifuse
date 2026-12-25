@@ -16,6 +16,8 @@ npx --yes github:brunnojob/cifuse#362f5270d5082f8776ff51dc5aa6316f34d2df89 --dem
 
 Requer Node.js 22+ e Git para a instalação via GitHub. A instalação baixa o código; a análise não faz requisições de rede.
 
+Nesta cópia do repositório, execute `node bin/cifuse.js --demo pytest --lang pt-BR` para agrupar duas falhas de teste de um log fictício. Escolha `node`, `pytest`, `go` ou `cargo` após `--demo`, ou omita o nome para usar o exemplo original. Os exemplos funcionam offline, sem instalar as ferramentas simuladas.
+
 ```sh
 npx --yes github:brunnojob/cifuse#362f5270d5082f8776ff51dc5aa6316f34d2df89 build.log --format json > anterior.json
 npx --yes github:brunnojob/cifuse#362f5270d5082f8776ff51dc5aa6316f34d2df89 novo.log --baseline anterior.json --fail-on new

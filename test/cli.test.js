@@ -49,6 +49,26 @@ test('local TTY distinguishes TS2322 messages at one position while exports stay
   }
 });
 test('demo produces parseable JSON',()=>{const r=cli('--demo','--format','json');assert.equal(r.status,0);assert.equal(JSON.parse(r.stdout).summary.signals,8);});
+for(const [stack,signatures,groups] of [
+  ['node',2,[['ERR_MODULE_NOT_FOUND',2],['test-failure',1]]],
+  ['pytest',2,[['test-failure',2]]],
+  ['go',2,[['timeout',1],['test-failure',2]]],
+  ['cargo',2,[['E0308',2],['E0425',1]]]
+]){
+  test(`--demo ${stack} groups the bundled diagnostics`,()=>{
+    const result=cli('--demo',stack,'--format','json');
+    assert.equal(result.status,0,result.stderr);
+    const report=JSON.parse(result.stdout);
+    assert.equal(report.summary.files,1);
+    assert.equal(report.summary.groups,signatures);
+    assert.deepEqual(report.errorGroups.map(g=>[g.code??g.rule,g.count]),groups);
+  });
+}
+test('a log path after --demo still adds a second input',()=>{
+  const result=cli('--demo','examples/build.log','--format','json');
+  assert.equal(result.status,0,result.stderr);
+  assert.equal(JSON.parse(result.stdout).summary.signals,16);
+});
 test('threshold and invalid arguments use distinct exit codes',()=>{assert.equal(cli('--demo','--fail-on','findings').status,1);for(const args of [['--nope'],['--demo','--format','xml'],['--demo','--lang','xx'],['--demo','--fail-on','new'],['absent.log']])assert.equal(cli(...args).status,2);});
 test('stdin redacts and Portuguese works',()=>{const r=spawnSync(process.execPath,['bin/cifuse.js','-','--lang','pt-BR'],{input:'Error: TOKEN=veryprivate',encoding:'utf8'});assert.equal(r.status,0);assert.ok(!r.stdout.includes('veryprivate'));assert.match(r.stdout,/relatório/);});
 test('baseline CLI compares reports',async()=>{const dir=await mkdtemp(join(tmpdir(),'cifuse-'));try{const path=join(dir,'baseline.json');await writeFile(path,cli('--demo','--format','json').stdout);assert.equal(cli('--demo','--baseline',path,'--fail-on','new').status,0);}finally{await rm(dir,{recursive:true,force:true});}});

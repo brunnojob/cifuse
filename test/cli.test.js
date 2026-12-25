@@ -70,6 +70,19 @@ test('a log path after --demo still adds a second input',()=>{
 });
 test('threshold and invalid arguments use distinct exit codes',()=>{assert.equal(cli('--demo','--fail-on','findings').status,1);for(const args of [['--nope'],['--demo','--format','xml'],['--demo','--lang','xx'],['--demo','--fail-on','new'],['absent.log']])assert.equal(cli(...args).status,2);});
 test('stdin redacts and Portuguese works',()=>{const r=spawnSync(process.execPath,['bin/cifuse.js','-','--lang','pt-BR'],{input:'Error: TOKEN=veryprivate',encoding:'utf8'});assert.equal(r.status,0);assert.ok(!r.stdout.includes('veryprivate'));assert.match(r.stdout,/relatório/);});
+test('scan reads a piped gh run view log and scans files',()=>{
+  const input=['22','24'].map(v=>`test (${v})\tRun npm test\t2026-01-01T10:00:00.1234567Z src/a.ts(3,5): error TS2322: Type A`).join('\n');
+  const run=(...args)=>spawnSync(process.execPath,['bin/cifuse.js',...args,'--format','json'],{input,encoding:'utf8'});
+  const piped=run('scan','-');
+  assert.equal(piped.status,0,piped.stderr);
+  const report=JSON.parse(piped.stdout);
+  assert.equal(report.summary.groups,1);
+  assert.equal(report.summary.signals,2);
+  assert.equal(report.errorGroups[0].files[0].path,'src/a.ts');
+  assert.equal(run('-').stdout,piped.stdout);
+  assert.equal(cli('scan','examples/build.log','--format','json').stdout,cli('examples/build.log','--format','json').stdout);
+  assert.equal(cli('scan').status,2);
+});
 test('baseline CLI compares reports',async()=>{const dir=await mkdtemp(join(tmpdir(),'cifuse-'));try{const path=join(dir,'baseline.json');await writeFile(path,cli('--demo','--format','json').stdout);assert.equal(cli('--demo','--baseline',path,'--fail-on','new').status,0);}finally{await rm(dir,{recursive:true,force:true});}});
 test('Action wrapper handles shell metacharacters as a literal filename',async()=>{const dir=await mkdtemp(join(tmpdir(),'cifuse-'));try{const path=join(dir,'log ; echo injected.txt'),summary=join(dir,'summary');await writeFile(path,'ENOSPC');const r=spawnSync(process.execPath,['src/action.js'],{env:{...process.env,RUNNER_TEMP:dir,CIFUSE_LOG:path,GITHUB_STEP_SUMMARY:summary},encoding:'utf8'});assert.equal(r.status,0);assert.match(await readFile(summary,'utf8'),/storage exhausted/);}finally{await rm(dir,{recursive:true,force:true});}});
 test('Action emits counts and nested JSON artifact even when threshold fails',async()=>{

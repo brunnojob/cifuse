@@ -31,6 +31,12 @@ npx --yes github:brunnojob/cifuse#362f5270d5082f8776ff51dc5aa6316f34d2df89 build
 npx --yes github:brunnojob/cifuse#362f5270d5082f8776ff51dc5aa6316f34d2df89 next.log --baseline report.json --fail-on new
 ```
 
+Pipe failed job logs straight from the GitHub CLI, without a temporary file:
+
+```sh
+gh run view <run-id> --log-failed | npx --yes github:brunnojob/cifuse scan -
+```
+
 - Groups repeated diagnostics with separate log and verified code locations.
 - Inspects relative imports, dependency declarations and project setup context.
 - Reproduces supported failures, generates a repair patch and checks tests before/after.

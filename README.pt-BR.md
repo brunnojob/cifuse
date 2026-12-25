@@ -23,6 +23,12 @@ npx --yes github:brunnojob/cifuse#362f5270d5082f8776ff51dc5aa6316f34d2df89 build
 npx --yes github:brunnojob/cifuse#362f5270d5082f8776ff51dc5aa6316f34d2df89 novo.log --baseline anterior.json --fail-on new
 ```
 
+Envie os logs de jobs com falha direto do GitHub CLI, sem arquivo temporário:
+
+```sh
+gh run view <run-id> --log-failed | npx --yes github:brunnojob/cifuse scan - --lang pt-BR
+```
+
 - Agrupa diagnósticos por código ou categoria e depois por arquivo. A contagem inclui todas as ocorrências.
 - Reconhece 12 famílias de padrões de compilação, dependências, testes e infraestrutura.
 - Compara assinaturas novas, existentes e resolvidas entre relatórios.

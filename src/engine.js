@@ -12,8 +12,10 @@ export function redact(value) {
     .replace(/(https?:\/\/)[^:\s/@]+:[^\s/@]+@/g, '$1[REDACTED]@')
     .replace(/([?&](?:token|key|secret|password)=)[^&\s]+/gi, '$1[REDACTED]');
 }
+// gh run view prefixes each line with job, step and timestamp columns. The BOM of a step log lands before its first timestamp.
+const ghColumns = /^[^\t]*\t[^\t]*\t\ufeff?(?=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{7}Z(?:\s|$))/;
 function clean(line) {
-  return redact(line).replace(/^\d{4}-\d\d-\d\d[T ][\d:.]+Z?\s*/, '').trim();
+  return redact(line.replace(ghColumns, '')).replace(/^\d{4}-\d\d-\d\d[T ][\d:.]+Z?\s*/, '').trim();
 }
 export function signature(ruleId, line) {
   return ruleId + ':' + clean(line).replace(/\b\d+(?:\.\d+)?(?:ms|s|m)?\b/g, '#').replace(/\s+/g, ' ').toLowerCase();

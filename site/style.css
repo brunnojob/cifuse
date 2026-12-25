@@ -11,3 +11,4 @@
 .file-group .finding{margin:0 7px 7px;padding:10px}
 .finding .diagnostic-count{margin:0 0 6px;color:var(--accent);font:11px/1.6 ui-monospace,monospace}
 .finding .likely-cause{color:var(--text);border-left:2px solid var(--accent);padding-left:8px}
+.export-status{min-height:1.4em;margin:10px 0 0;font-size:11px;color:var(--muted)}

@@ -164,6 +164,40 @@ export function markdown(report) {
   return renderReport(report, false);
 }
 
+const commandText = text => redact(text).toWellFormed().replace(
+  /[\x00-\x09\x0b\x0c\x0e-\x1f\x7f-\x9f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' '
+).replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+const commandProperty = text => commandText(text).replace(/:/g, '%3A').replace(/,/g, '%2C');
+
+// One GitHub workflow command per error group and file.
+export function annotations(report) {
+  const pt = report.lang === 'pt-BR';
+  const findings = new Map(report.findings.map(finding => [finding.signature, finding]));
+  const rows = [];
+  for (const group of report.errorGroups) {
+    const title = group.code ? `${group.code} · ${group.title}` : group.title;
+    for (const file of group.files) {
+      const entry = file.findings[0];
+      const finding = findings.get(entry.signature);
+      const locations = file.kind === 'source' ? (finding.codeLocations ?? []).filter(location =>
+        location.verified && location.path === file.path && Number.isSafeInteger(location.line) && location.line > 0
+      ) : [];
+      const path = file.path;
+      const location = locations.length === 1 &&
+        !/^[a-z]:|[\\\x00-\x1f\x7f-\x9f\u2028-\u202e]/i.test(path) &&
+        !path.split('/').some(part => !part || part === '.' || part === '..') ? locations[0] : undefined;
+      const properties = [
+        ...(location ? [`file=${commandProperty(location.path)}`, `line=${location.line}`] : []),
+        `title=${commandProperty(title)}`
+      ];
+      const log = `${entry.firstLocation.file}:${entry.firstLocation.line}`;
+      const source = file.kind === 'source' && !location ? file.path + ' · ' : '';
+      rows.push(`::error ${properties.join(',')}::${commandText(`${source}×${file.count} · ${finding.hint} (${pt ? 'primeira ocorrência' : 'first seen'}: ${log})`)}`);
+    }
+  }
+  return rows.join('\n');
+}
+
 // Keep the original grouping keys local. Only the export boundary reconciles hashed baselines.
 export function terminalReport(local, shared) {
   const findings = local.findings.map((f, i) => ({...f, status: shared.findings[i].status}));

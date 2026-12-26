@@ -25,6 +25,16 @@ npx --yes github:brunnojob/cifuse#362f5270d5082f8776ff51dc5aa6316f34d2df89 novo.
 
 Nesta cópia do repositório, `--baseline anterior.json` mostra quantas assinaturas de falha são novas, foram resolvidas ou permanecem inalteradas. Use `--fail-on-new` (equivalente a `--fail-on new`) para que a comparação falhe apenas quando houver assinaturas novas, e não quando uma falha se repetir.
 
+Em uma etapa do GitHub Actions, gere anotações e o resumo do job sem o wrapper da Action:
+
+```sh
+node bin/cifuse.js build.log --repo . --format github --summary
+```
+
+`--format github` imprime um comando `::error` por grupo de erro e arquivo. `--summary` acrescenta o relatório Markdown a `GITHUB_STEP_SUMMARY` e não faz nada quando a variável não está definida. O resumo tem limite de 900 KiB. Ambos omitem trechos de logs e de código.
+
+Com `--repo`, o CIFuse inclui o arquivo e a linha quando consegue verificar o local no código. Os diagnósticos sem verificação ainda aparecem como anotações do job.
+
 - Agrupa diagnósticos por código ou categoria e depois por arquivo. A contagem inclui todas as ocorrências.
 - Reconhece 12 famílias de padrões de compilação, dependências, testes e infraestrutura.
 - Compara assinaturas novas, existentes e resolvidas entre relatórios.

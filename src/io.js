@@ -1,5 +1,5 @@
-import {createReadStream} from 'node:fs';
-import {lstat,mkdir,realpath,writeFile} from 'node:fs/promises';
+import {constants,createReadStream} from 'node:fs';
+import {lstat,mkdir,open,realpath,writeFile} from 'node:fs/promises';
 import {dirname,isAbsolute,relative,resolve,sep} from 'node:path';
 import {MAX_BYTES} from './engine.js';
 
@@ -42,6 +42,28 @@ export async function boundedRead(path,limit=MAX_BYTES){
   await checkDirectory(dirname(full));
   if(!s.isFile()||s.size>limit)throw Error('Expected a bounded regular file without symlinks');
   return boundedText(createReadStream(full),limit);
+}
+
+export async function appendSummary(body, lang='en'){
+  const dest=process.env.GITHUB_STEP_SUMMARY;
+  if(!dest)return;
+  const path=inputPath(dest);
+  await checkDirectory(dirname(path));
+  const previous=await lstat(path).catch(error=>{if(error.code!=='ENOENT')throw error;});
+  if(previous&&!previous.isFile())throw Error('Expected a regular job summary file without symlinks');
+  const flags=constants.O_WRONLY|constants.O_APPEND|constants.O_CREAT|(constants.O_NOFOLLOW??0)|(constants.O_NONBLOCK??0);
+  const file=await open(path,flags,0o600);
+  try{
+    const current=await file.stat(), entry=await lstat(path);
+    if(!current.isFile()||!entry.isFile()||current.dev!==entry.dev||current.ino!==entry.ino)
+      throw Error('Expected a regular job summary file without symlinks');
+    const remaining=900*1024-current.size;
+    const notice=lang==='pt-BR'
+      ? '\n\nResumo truncado. O relatório JSON omite trechos de logs e de código.\n'
+      : '\n\nSummary truncated. The JSON report omits log and source excerpts.\n';
+    if(Buffer.byteLength(body)<=remaining)await file.appendFile(body);
+    else if(Buffer.byteLength(notice)<=remaining)await file.appendFile(notice);
+  }finally{await file.close();}
 }
 
 export async function writeNew(path,text,roots=[]){

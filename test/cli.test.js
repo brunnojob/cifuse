@@ -4,6 +4,7 @@ import {spawnSync} from 'node:child_process';
 import {mkdtemp,writeFile,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {annotations} from '../src/engine.js';
 const cli=(...args)=>spawnSync(process.execPath,['bin/cifuse.js',...args],{encoding:'utf8'});
 test('local TTY distinguishes TS2322 messages at one position while exports stay private',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'cifuse-local-'));
@@ -95,6 +96,21 @@ test('baseline counts distinct signatures, not error codes or occurrences',async
   await writeFile(log,'fatal: stable\nfatal: stable');
   assert.equal(cli(...args,'--fail-on-new').status,0);
 });
+
+test('scan reads a piped gh run view log and scans files',()=>{
+  const input=['22','24'].map(v=>`test (${v})\tRun npm test\t2026-01-01T10:00:00.1234567Z src/a.ts(3,5): error TS2322: Type A`).join('\n');
+  const run=(...args)=>spawnSync(process.execPath,['bin/cifuse.js',...args,'--format','json'],{input,encoding:'utf8'});
+  const piped=run('scan','-');
+  assert.equal(piped.status,0,piped.stderr);
+  const report=JSON.parse(piped.stdout);
+  assert.equal(report.summary.groups,1);
+  assert.equal(report.summary.signals,2);
+  assert.equal(report.errorGroups[0].files[0].path,'src/a.ts');
+  assert.equal(run('-').stdout,piped.stdout);
+  assert.equal(cli('scan','examples/build.log','--format','json').stdout,cli('examples/build.log','--format','json').stdout);
+  assert.equal(cli('scan').status,2);
+});
+test('baseline CLI compares reports',async()=>{const dir=await mkdtemp(join(tmpdir(),'cifuse-'));try{const path=join(dir,'baseline.json');await writeFile(path,cli('--demo','--format','json').stdout);assert.equal(cli('--demo','--baseline',path,'--fail-on','new').status,0);}finally{await rm(dir,{recursive:true,force:true});}});
 test('Action wrapper handles shell metacharacters as a literal filename',async()=>{const dir=await mkdtemp(join(tmpdir(),'cifuse-'));try{const path=join(dir,'log ; echo injected.txt'),summary=join(dir,'summary');await writeFile(path,'ENOSPC');const r=spawnSync(process.execPath,['src/action.js'],{env:{...process.env,RUNNER_TEMP:dir,CIFUSE_LOG:path,GITHUB_STEP_SUMMARY:summary},encoding:'utf8'});assert.equal(r.status,0);assert.match(await readFile(summary,'utf8'),/storage exhausted/);}finally{await rm(dir,{recursive:true,force:true});}});
 test('Action emits counts and nested JSON artifact even when threshold fails',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'cifuse-'));try{
@@ -112,4 +128,93 @@ test('Action rejects conflicting sources and invalid comment settings',()=>{
  for(const env of [{CIFUSE_LOG:'examples/build.log',CIFUSE_RUN:'a/b/1'},{CIFUSE_LOG:'examples/build.log',CIFUSE_COMMENT:'yes'},{CIFUSE_LOG:'examples/build.log',CIFUSE_OUTPUT:'bad\noutput'}]){
  const r=spawnSync(process.execPath,['src/action.js'],{env:{...process.env,...env},encoding:'utf8'});assert.notEqual(r.status,0);
  }
+});
+test('GitHub format prints one redacted annotation per error group and file',()=>{
+  const r=spawnSync(process.execPath,['bin/cifuse.js','-','--format','github'],{encoding:'utf8',input:[
+    'src/a.ts(8,2): error TS2322: TOKEN=neverDisplayThis AlphaType',
+    'src/a.ts(9,2): error TS2322: Type GammaType is not assignable to DeltaType.',
+    'src/b,c.ts(3,1): error TS2304: Cannot find name 100%.',
+    'ENOSPC: no space left on device'
+  ].join('\n')});
+  assert.equal(r.status,0,r.stderr);
+  const rows=r.stdout.trimEnd().split('\n');
+  assert.equal(rows.length,3);
+  assert.match(rows[0],/^::error title=TS2322 · [^:,]+::src\/a\.ts · ×2 · .+first seen: stdin:1\)$/);
+  assert.match(rows[2],/^::error title=[^:,]+::×1 · .+first seen: stdin:4\)$/);
+  assert.doesNotMatch(r.stdout,/neverDisplayThis|AlphaType|GammaType/);
+});
+test('GitHub annotations escape workflow command syntax',()=>{
+  const finding={signature:'s',title:'a:b,c%\r\n::warning::x',hint:'100%\r\n::set-output name=x::y',codeLocations:[{path:'src/a,b:c%.ts',line:4,verified:true}]};
+  const file=(path,kind)=>({path,kind,count:1,findings:[{signature:'s',firstLocation:{file:'x\n::error::y',line:1}}]});
+  const rows=annotations({lang:'en',findings:[finding],errorGroups:[{code:null,title:finding.title,files:[file('src/a,b:c%.ts','source'),file('/abs/z.ts','source')]}]}).split('\n');
+  assert.equal(rows.length,2);
+  assert.ok(rows[0].startsWith('::error file=src/a%2Cb%3Ac%25.ts,line=4,title=a%3Ab%2Cc%25%0D%0A%3A%3Awarning%3A%3Ax::×1 · 100%25%0D%0A::set-output'));
+  assert.match(rows[1],/^::error title=[^,]+::\/abs\/z\.ts · ×1/);
+  assert.match(rows[0], /x%0A::error::y/);
+});
+test('GitHub format prints nothing without findings',()=>{
+  const r=spawnSync(process.execPath,['bin/cifuse.js','-','--format','github'],{input:'all good',encoding:'utf8'});
+  assert.equal(r.status,0);assert.equal(r.stdout,'');
+});
+test('summary option appends the redacted report only when the variable is set',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'cifuse-summary-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const summary=join(dir,'summary');
+  await writeFile(summary,'before\n');
+  const run=extra=>{
+    const env={...process.env,...extra};
+    if(!extra.GITHUB_STEP_SUMMARY)delete env.GITHUB_STEP_SUMMARY;
+    return spawnSync(process.execPath,['bin/cifuse.js','-','--format','github','--summary','--lang','pt-BR','--fail-on','findings'],
+      {input:'src/a.ts(8,2): error TS2322: TOKEN=neverDisplayThis',encoding:'utf8',env});
+  };
+  assert.equal(run({}).status,1);
+  assert.equal(await readFile(summary,'utf8'),'before\n');
+  const r=run({GITHUB_STEP_SUMMARY:summary});
+  assert.equal(r.status,1,r.stderr);
+  assert.match(r.stdout,/^::error .*primeira ocorrência/);
+  const text=await readFile(summary,'utf8');
+  assert.match(text,/^before\n# CIFuse — relatório de falhas/);
+  assert.doesNotMatch(text,/neverDisplayThis/);
+});
+
+test('GitHub annotations attach only one unambiguous verified source location', async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'cifuse-annotations-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const git=args=>spawnSync('git',args,{cwd:dir,encoding:'utf8'});
+  assert.equal(git(['init','-q']).status,0);
+  await writeFile(join(dir,'app.ts'),'const value: string = 1;\n');
+  assert.equal(git(['add','app.ts']).status,0);
+  const result=spawnSync(process.execPath,['bin/cifuse.js','-','--format','github','--repo',dir],
+    {input:'app.ts(1,1): error TS2322: Type number is not assignable to type string.',encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr);
+  assert.match(result.stdout,/^::error file=app\.ts,line=1,title=TS2322/);
+});
+test('GitHub summary stops at the budget across repeated appends', async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'cifuse-summary-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const summary=join(dir,'summary');
+  const initial='x'.repeat(900*1024-120);
+  await writeFile(summary,initial);
+  for(let i=0;i<3;i++){
+    const result=spawnSync(process.execPath,['bin/cifuse.js','--demo','--summary','--lang','pt-BR'],
+      {encoding:'utf8',env:{...process.env,GITHUB_STEP_SUMMARY:summary}});
+    assert.equal(result.status,0,result.stderr);
+  }
+  const written=await readFile(summary,'utf8');
+  assert.ok(written.startsWith(initial));
+  assert.equal((written.match(/Resumo truncado/g)??[]).length,1);
+  assert.ok(Buffer.byteLength(written)<=900*1024);
+});
+
+test('a local file named scan remains usable alongside piped stdin', async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'cifuse-scan-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  await writeFile(join(dir,'scan'),'ENOSPC');
+  const cliPath=join(process.cwd(),'bin','cifuse.js');
+  const result=spawnSync(process.execPath,[cliPath,'scan','-','--format','json'],
+    {input:'Error: connect ECONNREFUSED host',encoding:'utf8',cwd:dir});
+  assert.equal(result.status,0,result.stderr);
+  const report=JSON.parse(result.stdout);
+  assert.equal(report.summary.files,2);
+  assert.deepEqual(report.findings.map(f=>f.locations[0].file),['scan','stdin']);
 });

@@ -79,6 +79,11 @@ export function parseBaseline(text){
   }catch{throw Error('Invalid baseline JSON');}
 }
 
+function deltaCounts(findings, resolved) {
+  const added = findings.filter(f => f.status === 'new').length;
+  return {new: added, resolved, unchanged: findings.length - added};
+}
+
 export function analyze(sources, {lang='en', baseline}={}) {
   if (!Array.isArray(sources) || sources.some(s=>typeof s.name!=='string'||typeof s.text!=='string')) throw new TypeError('Expected an array of {name, text} logs');
   if (sources.length>100 || sources.reduce((sum,s)=>sum+bytes(s.text)+bytes(s.name),0)>MAX_BYTES) throw new RangeError('Log limit: 100 files / 5 MiB total');
@@ -121,7 +126,8 @@ export function analyze(sources, {lang='en', baseline}={}) {
     ...group,
     files: Array.from(files.values(), ({findings, ...file}) => ({...file, findings: [...findings.values()]}))
   }));
-  return {schemaVersion:1,lang:locale?'pt-BR':'en',summary:{files:sources.length,lines,signals:findings.reduce((n,f)=>n+f.count,0),groups:findings.length,new:baseline?findings.filter(f=>f.status==='new').length:null,resolved:baseline?[...previous].filter(s=>!current.has(s)).length:null},findings,errorGroups:grouped};
+  const delta = baseline ? deltaCounts(findings, [...previous].filter(s => !current.has(s)).length) : {new: null, resolved: null};
+  return {schemaVersion:1,lang:locale?'pt-BR':'en',summary:{files:sources.length,lines,signals:findings.reduce((n,f)=>n+f.count,0),groups:findings.length,...delta},findings,errorGroups:grouped};
 }
 const escapeMd = s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])).replace(/([\\`*_{}\[\]()#+!|])/g,'\\$1').replace(/[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/g,' ').replace(/[@~]/g,c=>'&#'+c.charCodeAt(0)+';');
 const terminalText = text => text.replace(/[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/g, ' ');
@@ -175,6 +181,13 @@ function renderReport(report, details) {
     pt ? 'A ausência de sinais não comprova sucesso.' : 'No signals does not prove a successful build.',
     ''
   ];
+  const {new: added, resolved, unchanged} = report.summary;
+  if (unchanged != null) rows.push(
+    pt ? '**Comparação de assinaturas**' : '**Signature comparison**', '',
+    pt ? '| Novas | Resolvidas | Inalteradas |' : '| New | Resolved | Unchanged |',
+    '| ---: | ---: | ---: |',
+    `| ${added} | ${resolved} | ${unchanged} |`, ''
+  );
   if (report.context) rows.push(`## ${pt ? 'Contexto do projeto' : 'Project context'}`, '', escapeMd(JSON.stringify(report.context)), '', escapeMd(report.investigation.explanation), '');
   if (report.validation) rows.push(`## ${pt ? 'Validação' : 'Validation'}`, '', escapeMd(JSON.stringify(report.validation)), '');
   if (report.repair) rows.push(`## ${pt ? 'Correção' : 'Repair'}`, '', escapeMd(JSON.stringify(report.repair)), '');
@@ -225,7 +238,7 @@ export async function exportReport(report,baseline){
       ...(f.codeLocations?{codeLocations:f.codeLocations.map(l=>({...l,snippet:[]}))}:{}),
       ...(f.diagnosis?{diagnosis:{...f.diagnosis,evidence:[f.title]}}:{})};
   });
-  const summary=baseline?{...report.summary,new:findings.filter(f=>f.status==='new').length,resolved:previous.size}:report.summary;
+  const summary=baseline?{...report.summary,...deltaCounts(findings,previous.size)}:report.summary;
   const errorGroups=report.errorGroups.map(g=>({...g,files:g.files.map(file=>({...file,
     findings:file.findings.map(entry=>({...entry,signature:hashes.get(entry.signature)}))}))}));
   const out={...report,summary,findings,errorGroups};

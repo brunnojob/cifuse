@@ -6,7 +6,7 @@ import {analyze,markdown,terminalReport,MAX_BYTES,exportReport,parseBaseline} fr
 const demoStacks=['node','pytest','go','cargo'];
 const usage=`CIFuse 0.2.1 — evidence first CI triage
 Usage: cifuse [file.log ... | - | --demo [${demoStacks.join('|')}]] [--format json|markdown | --local-details] [--lang en|pt-BR]
-              [--baseline report.json] [--fail-on findings|new]
+              [--baseline report.json] [--fail-on findings|new | --fail-on-new]
 Exit: 0 completed, 1 threshold matched, 2 input/usage error.
 Input limit: 5 MiB with names, 100 files, 100000 lines, 16384 units/line, 5000 signatures. Analysis is offline by default.
   --local-details             Show filtered log and source excerpts on a local TTY only.
@@ -40,6 +40,7 @@ async function main() {
     else if(arg==='--lang')options.lang=take();
     else if(arg==='--baseline')options.baseline=parseBaseline(await boundedRead(take()));
     else if(arg==='--fail-on')failOn=take();
+    else if(arg==='--fail-on-new')failOn='new';
     else if(arg==='--demo'){
       // Only consume known stack names: a file or stdin can follow the default demo.
       const sample=demoStacks.includes(args[0])?`demos/${args.shift()}.txt`:'build.log';

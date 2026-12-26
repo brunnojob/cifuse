@@ -73,6 +73,7 @@ test('accepts v1 baselines that only have flat signatures', () => {
   const baseline = {schemaVersion: 1, findings: previous.findings.map(({signature}) => ({signature}))};
   const report = scan('ENOSPC\nError: connect ECONNREFUSED service', {baseline});
   assert.equal(report.summary.new, 1);
+  assert.equal(report.summary.unchanged, 1);
   assert.equal(report.findings[0].status, 'existing');
   assert.equal(report.errorGroups.length, 2);
 });

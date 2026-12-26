@@ -33,6 +33,18 @@ npx --yes github:brunnojob/cifuse#362f5270d5082f8776ff51dc5aa6316f34d2df89 next.
 
 In this checkout, `--baseline report.json` shows how many distinct failure signatures are new, resolved or unchanged. Use `--fail-on-new` (the same as `--fail-on new`) to fail the comparison only for new signatures, not for repeated occurrences.
 
+For explicit named pytest `PASSED`/`FAILED` lines (verbose or short-summary output), reports also keep the test ID and first log location per outcome. A baseline can show a changed observation when the same test has a different explicit outcome across runs. This is separate from signature counts and does not affect `--fail-on-new`. An absent test is not a pass; mixed outcomes within either report are not classified as a change across runs. Reruns and investigation are necessary to establish flakiness. Use equivalent jobs and review test IDs before sharing.
+
+Try the sanitized fixtures in this checkout:
+
+```sh
+node bin/cifuse.js test/fixtures/pytest-observations/run-a.txt --format json > before.json
+node bin/cifuse.js test/fixtures/pytest-observations/run-b.txt --baseline before.json
+
+```
+
+Parameterized pytest values stay out of reports. The `[param]` marker and an opaque signature preserve the distinction between cases.
+
 In a GitHub Actions step, add annotations and a job summary without the Action wrapper:
 
 ```sh
@@ -89,7 +101,7 @@ The pinned source and v0.2.1 Action examples predate this hardening. Review and 
 
 For private triage in this checkout, run `node bin/cifuse.js build.log --local-details`. The interactive terminal marks the first retained matching line with `>` and shows neighboring lines. Add `--repo .` for verified source snippets. The Workbench also keeps details in memory. Filtering is best effort. Keep your screen private. This mode rejects redirected stdout, CI and explicit `--format` options.
 
-Default Markdown, JSON, downloads, Action summaries and comments omit log excerpts, source snippets and validation output. In v1 JSON, `evidence` holds the rule title, `diagnosis.evidence` holds an array with that title, and context and snippet arrays are empty. File names, paths, import names, versions and explicit repair patches can still contain private information. Use `exportReport` before sharing in-memory results. Exported signatures are deterministic SHA-256 digests of normalized signatures. The CLI and browser compare both old and new baselines.
+Default Markdown, JSON, downloads, Action summaries and comments omit log excerpts, source snippets and validation output. In v1 JSON, `evidence` holds the rule title, `diagnosis.evidence` holds an array with that title, and context and snippet arrays are empty. File names, paths, test IDs, import names, versions and explicit repair patches can still contain private information. Use `exportReport` before sharing in-memory results. Exported signatures are deterministic SHA-256 digests of normalized signatures. The CLI and browser compare both old and new baselines.
 
 Limits are 100 text logs totaling 5 MiB with names, 100,000 lines, 16,384 UTF-16 units per line, 4,096 per label and 5,000 signatures. Retained evidence is limited to 10 locations per signature and 5,000,000 units of labels and evidence. Source inspection considers 500 files, 128 KiB each, 4 MiB total, 2,000 import diagnostics and 10,000 combined locations and diagnostics. The 12 heuristic rules cannot replace SAST, a security audit or the test runner status.
 

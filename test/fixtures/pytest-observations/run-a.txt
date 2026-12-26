@@ -1,0 +1,7 @@
+============================= test session starts =============================
+tests/test_cart.py::test_quantity FAILED [ 50%]
+tests/test_cart.py::test_subtotal FAILED [100%]
+=========================== short test summary info ============================
+FAILED tests/test_cart.py::test_quantity - assert 3 == 2
+FAILED tests/test_cart.py::test_subtotal - assert 12 == 8
+============================== 2 failed in 0.04s ===============================

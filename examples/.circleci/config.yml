@@ -1,0 +1,16 @@
+version: 2.1
+
+jobs:
+  diagnose:
+    docker:
+      - image: cimg/node:22.14
+    steps:
+      - checkout
+      - run:
+          name: Analyze the sample log from the CIFuse checkout
+          command: npx --offline --yes --package=. cifuse scan - --format json < examples/build.log
+
+workflows:
+  ci:
+    jobs:
+      - diagnose

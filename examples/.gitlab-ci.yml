@@ -1,0 +1,5 @@
+# Run from the root of a CIFuse checkout. Replace the fixture with your job log.
+cifuse:
+  image: node:22
+  script:
+    - npx --offline --yes --package=. cifuse scan - --format json < examples/build.log

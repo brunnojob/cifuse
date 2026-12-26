@@ -43,6 +43,8 @@ node bin/cifuse.js build.log --repo . --format github --summary
 
 With `--repo`, CIFuse attaches file and line when it can verify the source location. Unverified findings still appear as job annotations.
 
+Try the [GitLab CI](examples/.gitlab-ci.yml) or [CircleCI](examples/.circleci/config.yml) example in a CIFuse checkout. Both use `npx --offline --package=.` to run the local CLI on `examples/build.log` and print JSON without a registry download or API key. Replace the sample path with your own job log. In another repository, point `--package` at a local CIFuse checkout.
+
 Pipe failed job logs straight from the GitHub CLI, without a temporary file:
 
 ```sh

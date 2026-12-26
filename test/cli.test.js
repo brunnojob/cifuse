@@ -36,6 +36,7 @@ test('local TTY distinguishes TS2322 messages at one position while exports stay
   assert.match(local.stdout,/^  > src\/a\.ts\(8,2\): .*AlphaType.*BetaType/m);
   assert.match(local.stdout,/^  > .*GammaType.*DeltaType/m);
   assert.equal(local.stdout.match(/· existing/g)?.length,2);
+  assert.match(local.stdout, /\| New \| Resolved \| Unchanged \|\n[^\n]+\n\| 0 \| 0 \| 2 \|/);
   assert.doesNotMatch(local.stdout,/neverDisplayThis/);
   for(const result of [json,cli(file),tty([]),tty(['--format','markdown'])])
     assert.doesNotMatch(result.stdout,/AlphaType|GammaType|neverDisplayThis/);
@@ -68,9 +69,32 @@ test('a log path after --demo still adds a second input',()=>{
   assert.equal(result.status,0,result.stderr);
   assert.equal(JSON.parse(result.stdout).summary.signals,16);
 });
-test('threshold and invalid arguments use distinct exit codes',()=>{assert.equal(cli('--demo','--fail-on','findings').status,1);for(const args of [['--nope'],['--demo','--format','xml'],['--demo','--lang','xx'],['--demo','--fail-on','new'],['absent.log']])assert.equal(cli(...args).status,2);});
+test('threshold and invalid arguments use distinct exit codes',()=>{assert.equal(cli('--demo','--fail-on','findings').status,1);for(const args of [['--nope'],['--demo','--format','xml'],['--demo','--lang','xx'],['--demo','--fail-on','new'],['--demo','--fail-on-new'],['absent.log']])assert.equal(cli(...args).status,2);});
 test('stdin redacts and Portuguese works',()=>{const r=spawnSync(process.execPath,['bin/cifuse.js','-','--lang','pt-BR'],{input:'Error: TOKEN=veryprivate',encoding:'utf8'});assert.equal(r.status,0);assert.ok(!r.stdout.includes('veryprivate'));assert.match(r.stdout,/relatório/);});
-test('baseline CLI compares reports',async()=>{const dir=await mkdtemp(join(tmpdir(),'cifuse-'));try{const path=join(dir,'baseline.json');await writeFile(path,cli('--demo','--format','json').stdout);assert.equal(cli('--demo','--baseline',path,'--fail-on','new').status,0);}finally{await rm(dir,{recursive:true,force:true});}});
+test('baseline counts distinct signatures, not error codes or occurrences',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'cifuse-delta-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const log=join(dir,'build.log'),base=join(dir,'previous.json');
+  await writeFile(log,'fatal: stable\nfatal: fixed alpha\nfatal: fixed beta');
+  const before=cli(log,'--format','json');
+  assert.equal(before.status,0,before.stderr);
+  await writeFile(base,before.stdout);
+  await writeFile(log,'fatal: stable\nfatal: stable\nfatal: added alpha\nfatal: added beta\nfatal: added gamma');
+  const args=[log,'--baseline',base];
+  const json=cli(...args,'--format','json','--fail-on','new');
+  assert.equal(json.status,1,json.stderr);
+  const {summary}=JSON.parse(json.stdout);
+  assert.deepEqual([summary.new,summary.resolved,summary.unchanged],[3,2,1]);
+  const alias=cli(...args,'--format','json','--fail-on-new');
+  assert.equal(alias.status,json.status,alias.stderr);
+  assert.equal(alias.stdout,json.stdout);
+  const md=cli(...args,'--format','markdown','--lang','pt-BR');
+  assert.equal(md.status,0,md.stderr);
+  assert.match(md.stdout,/\| Novas \| Resolvidas \| Inalteradas \|\n[^\n]+\n\| 3 \| 2 \| 1 \|/);
+  assert.doesNotMatch(cli(log).stdout,/Unchanged/);
+  await writeFile(log,'fatal: stable\nfatal: stable');
+  assert.equal(cli(...args,'--fail-on-new').status,0);
+});
 test('Action wrapper handles shell metacharacters as a literal filename',async()=>{const dir=await mkdtemp(join(tmpdir(),'cifuse-'));try{const path=join(dir,'log ; echo injected.txt'),summary=join(dir,'summary');await writeFile(path,'ENOSPC');const r=spawnSync(process.execPath,['src/action.js'],{env:{...process.env,RUNNER_TEMP:dir,CIFUSE_LOG:path,GITHUB_STEP_SUMMARY:summary},encoding:'utf8'});assert.equal(r.status,0);assert.match(await readFile(summary,'utf8'),/storage exhausted/);}finally{await rm(dir,{recursive:true,force:true});}});
 test('Action emits counts and nested JSON artifact even when threshold fails',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'cifuse-'));try{

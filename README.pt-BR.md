@@ -23,6 +23,8 @@ npx --yes github:brunnojob/cifuse#362f5270d5082f8776ff51dc5aa6316f34d2df89 build
 npx --yes github:brunnojob/cifuse#362f5270d5082f8776ff51dc5aa6316f34d2df89 novo.log --baseline anterior.json --fail-on new
 ```
 
+Nesta cópia do repositório, `--baseline anterior.json` mostra quantas assinaturas de falha são novas, foram resolvidas ou permanecem inalteradas. Use `--fail-on-new` (equivalente a `--fail-on new`) para que a comparação falhe apenas quando houver assinaturas novas, e não quando uma falha se repetir.
+
 - Agrupa diagnósticos por código ou categoria e depois por arquivo. A contagem inclui todas as ocorrências.
 - Reconhece 12 famílias de padrões de compilação, dependências, testes e infraestrutura.
 - Compara assinaturas novas, existentes e resolvidas entre relatórios.

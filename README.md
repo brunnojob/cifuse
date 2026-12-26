@@ -31,6 +31,8 @@ npx --yes github:brunnojob/cifuse#362f5270d5082f8776ff51dc5aa6316f34d2df89 build
 npx --yes github:brunnojob/cifuse#362f5270d5082f8776ff51dc5aa6316f34d2df89 next.log --baseline report.json --fail-on new
 ```
 
+In this checkout, `--baseline report.json` shows how many distinct failure signatures are new, resolved or unchanged. Use `--fail-on-new` (the same as `--fail-on new`) to fail the comparison only for new signatures, not for repeated occurrences.
+
 - Groups repeated diagnostics with separate log and verified code locations.
 - Inspects relative imports, dependency declarations and project setup context.
 - Reproduces supported failures, generates a repair patch and checks tests before/after.

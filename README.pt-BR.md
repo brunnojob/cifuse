@@ -35,6 +35,8 @@ node bin/cifuse.js build.log --repo . --format github --summary
 
 Com `--repo`, o CIFuse inclui o arquivo e a linha quando consegue verificar o local no código. Os diagnósticos sem verificação ainda aparecem como anotações do job.
 
+Experimente os exemplos de [GitLab CI](examples/.gitlab-ci.yml) e [CircleCI](examples/.circleci/config.yml) em uma cópia local do CIFuse. Ambos usam `npx --offline --package=.` para executar a CLI local com `examples/build.log` e imprimir JSON sem baixar pacotes do registro nem usar uma chave de API. Substitua o caminho de exemplo pelo log do seu job. Em outro repositório, indique em `--package` o caminho para uma cópia local do CIFuse.
+
 Envie os logs de jobs com falha direto do GitHub CLI, sem arquivo temporário:
 
 ```sh

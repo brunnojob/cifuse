@@ -25,6 +25,15 @@ npx --yes github:brunnojob/cifuse#362f5270d5082f8776ff51dc5aa6316f34d2df89 novo.
 
 Nesta cópia do repositório, `--baseline anterior.json` mostra quantas assinaturas de falha são novas, foram resolvidas ou permanecem inalteradas. Use `--fail-on-new` (equivalente a `--fail-on new`) para que a comparação falhe apenas quando houver assinaturas novas, e não quando uma falha se repetir.
 
+Para linhas `PASSED`/`FAILED` de testes nomeados do pytest (saída detalhada ou resumo curto), os relatórios mantêm também o identificador do teste e a primeira localização no log de cada resultado. Uma referência pode mostrar uma observação alterada quando o mesmo teste tem um resultado explícito diferente entre execuções. Isso é separado da contagem de assinaturas e não afeta `--fail-on-new`. Um teste ausente não significa que passou; resultados mistos em qualquer relatório não são classificados como alteração entre execuções. Novas execuções e investigação são necessárias para estabelecer instabilidade. Compare jobs equivalentes e revise os identificadores de testes antes de compartilhar.
+
+Experimente os exemplos sem dados sensíveis nesta cópia:
+
+```sh
+node bin/cifuse.js test/fixtures/pytest-observations/run-a.txt --format json > anterior.json
+node bin/cifuse.js test/fixtures/pytest-observations/run-b.txt --baseline anterior.json --lang pt-BR
+```
+
 Em uma etapa do GitHub Actions, gere anotações e o resumo do job sem o wrapper da Action:
 
 ```sh
@@ -69,7 +78,7 @@ A correção usa um worktree temporário do Git e preserva o checkout original. 
 
 Os exemplos fixados são anteriores a estas mudanças. Revise os SHAs antes de adotar. Neste checkout, use `node bin/cifuse.js build.log --local-details --lang pt-BR` em um terminal privado para ver a linha marcada com `>` e seu contexto. Acrescente `--repo .` para ver trechos de código verificados. O modo recusa saída redirecionada, CI e `--format`. A filtragem de credenciais é parcial.
 
-O Markdown padrão, JSON, downloads, resumo da Action e comentários omitem trechos, argumentos e saída da validação. No JSON v1, `diagnosis.evidence` contém apenas o título da regra em uma lista. Assinaturas exportadas usam SHA-256 e a comparação aceita baselines antigas. Nomes, caminhos, metadados e patches podem ser sensíveis. As 12 regras não substituem SAST, auditoria ou o status dos testes.
+O Markdown padrão, JSON, downloads, resumo da Action e comentários omitem trechos, argumentos e saída da validação. No JSON v1, `diagnosis.evidence` contém apenas o título da regra em uma lista. Assinaturas exportadas usam SHA-256 e a comparação aceita baselines antigas. Nomes, caminhos, identificadores de testes, metadados e patches podem ser sensíveis. As 12 regras não substituem SAST, auditoria ou o status dos testes.
 
 Até 100 arquivos e 5 MiB incluindo nomes, 100.000 linhas, 16.384 unidades UTF-16 por linha, 4.096 por nome e 5.000 assinaturas, com contexto de até 10 localizações por assinatura. Códigos de saída: 0 para conclusão, 1 para o limite selecionado e 2 para erro de entrada. Sem opções de validação/correção ou `--fail-on`, apenas gera o relatório. Validação com falha ou correção não validada retorna 1.
 

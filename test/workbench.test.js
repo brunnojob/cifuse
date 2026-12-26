@@ -49,6 +49,7 @@ function createElement(tag, id = '', attrs = {}) {
   return el;
 }
 
+let workbenchLoadId=0;
 async function loadWorkbench() {
   const html = await readFile('site/index.html', 'utf8');
   const ids = [
@@ -123,7 +124,7 @@ async function loadWorkbench() {
   const appSource = (await readFile('site/app.js', 'utf8'))
     .replace("'./src/context.js'", JSON.stringify(contextUrl))
     .replace("'./src/engine.js'", JSON.stringify(engineUrl));
-  const moduleUrl = `data:text/javascript;base64,${Buffer.from(appSource, 'utf8').toString('base64')}`;
+  const moduleUrl = `data:text/javascript;base64,${Buffer.from(appSource, 'utf8').toString('base64')}#${++workbenchLoadId}`;
 
   try {
     await import(moduleUrl);
@@ -252,4 +253,25 @@ test('export buttons announce localized feedback, preserve focus, and leave resu
   jsonBtn.onclick({currentTarget: jsonBtn});
   assert.equal(wb.doc.activeElement, jsonBtn);
   assert.match(statusEl.textContent, /nenhum relatório/i);
+});
+
+test('workbench displays separate named outcome changes and translates uncertainty', async t => {
+  const wb=await loadWorkbench();
+  t.after(()=>wb.cleanup());
+  const {analyze,exportReport}=await import('../src/engine.js');
+  const name='tests/test_cart.py::test_quantity';
+  const baseline=await exportReport(analyze([{name:'previous.log',text:`FAILED ${name} - assert 3 == 2`} ]));
+  const content=new TextEncoder().encode(JSON.stringify(baseline));
+  const baselineInput=wb.elements.get('baseline');
+  baselineInput.files=[{size:content.length,arrayBuffer:async()=>content.buffer}];
+  await baselineInput.onchange();
+  wb.elements.get('log').value=`${name} PASSED`;
+  await wb.elements.get('analyze').onclick();
+  const text=()=>wb.elements.get('results').children.map(n=>n.textContent).join('\n');
+  assert.match(text(),/Changed observations across runs/);
+  assert.match(text(),/test_quantity · failed \(previous\.log:1\) → passed \(pasted\.log:1\)/);
+  assert.match(text(),/Reruns and investigation/);
+  await wb.elements.get('language').onclick();
+  assert.match(text(),/Observações alteradas entre execuções/);
+  assert.match(text(),/falhou \(previous\.log:1\) → passou \(pasted\.log:1\)/);
 });

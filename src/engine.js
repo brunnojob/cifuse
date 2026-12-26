@@ -29,6 +29,57 @@ function classify(line) {
   return {rule: rule ?? (code ? rules.at(-1) : undefined), code};
 }
 
+// Only explicit pytest node IDs and outcomes are observations, not diagnoses.
+const pytestName = String.raw`[\w@./\\-]+\.py::(?:[A-Za-z_]\w*::)*[A-Za-z_]\w*(?:\[[^\]\r\n]*\])?`;
+const nodeId = new RegExp(`^${pytestName}$`);
+const verboseOutcome = new RegExp(`^(${pytestName})\\s+(PASSED|FAILED)(?:\\s+\\[\\s*\\d{1,3}%\\])?$`);
+const summaryOutcome = new RegExp(`^(PASSED|FAILED)\\s+(${pytestName})(?:\\s+-\\s+.*)?$`);
+const testSource = name => name.split('::',1)[0].replaceAll('\\','/').replace(/^\.\//,'');
+function testOutcome(line) {
+  const verbose = verboseOutcome.exec(line), summary = verbose ? null : summaryOutcome.exec(line);
+  const name = verbose?.[1] ?? summary?.[2], outcome = verbose?.[2] ?? summary?.[1];
+  if (!name || name.length>1200 || name.includes('[REDACTED]')) return;
+  return {name,source:testSource(name),outcome:outcome.toLowerCase()};
+}
+
+function baselineObservations(baseline) {
+  const list = baseline?.testObservations;
+  if (list === undefined) return [];
+  const invalid = () => {throw new TypeError('Invalid CIFuse v1 test observations');};
+  if (!Array.isArray(list) || list.length>5000) invalid();
+  const names = new Set();
+  let retained = 0;
+  return list.map(item => {
+    if (typeof item?.name!=='string' || item.name.length>1200) invalid();
+    const name = redact(item.name);
+    if (!nodeId.test(name) || names.has(name)) invalid();
+    names.add(name);
+    const observation = {name,source:testSource(name)};
+    for (const outcome of ['passed','failed']) {
+      if (item[outcome]===undefined) continue;
+      const location = item[outcome];
+      if (typeof location?.file!=='string' || location.file.length>4096 ||
+          !Number.isSafeInteger(location.line) || location.line<1 || location.line>100000) invalid();
+      const file = redact(location.file);
+      if ((retained+=name.length+file.length)>5_000_000) invalid();
+      observation[outcome]={file,line:location.line};
+    }
+    if (!observation.passed && !observation.failed) invalid();
+    return observation;
+  });
+}
+
+function compareObservations(previous, current) {
+  const old = new Map(previous.map(o=>[o.name,o]));
+  const state = o => o?.passed && !o.failed ? 'passed' : o?.failed && !o.passed ? 'failed' : undefined;
+  return current.flatMap(observation => {
+    if (observation.name.includes('[REDACTED]')) return [];
+    const prior = old.get(observation.name), before = state(prior), after = state(observation);
+    return before && after && before!==after ? [{name:observation.name,previous:before,current:after,
+      previousLocation:prior[before],currentLocation:observation[after]}] : [];
+  });
+}
+
 function compareSignatures(previous, lookup) {
   const existing = new Set();
   let resolved = 0;
@@ -110,6 +161,7 @@ export function analyze(sources, {lang='en', baseline}={}) {
   if (sources.length>100 || sources.reduce((sum,s)=>sum+bytes(s.text)+bytes(s.name),0)>MAX_BYTES) throw new RangeError('Log limit: 100 files / 5 MiB total');
   if(baseline!==undefined && (baseline?.schemaVersion!==1||!Array.isArray(baseline.findings)||baseline.findings.length>5000||
     baseline.findings.some(f=>typeof f?.signature!=='string')))throw new TypeError('Invalid CIFuse v1 baseline report');
+  const previousObservations = baselineObservations(baseline), observations=new Map();
   let retained=0;
   const aliases=new Map();
   const locale=lang==='pt-BR'?1:0, groups=new Map(), errorGroups=new Map(); let lines=0;
@@ -121,8 +173,23 @@ export function analyze(sources, {lang='en', baseline}={}) {
     if(lines>100000||all.some(line=>line.length>16384))throw Error('Log exceeds line limits');
     for (let i=0;i<all.length;i++) {
       const raw=all[i], unwrapped=raw.replace(ghColumns, '');
-      const line=cleanTimestamp(unwrapped);
-      const {rule, code}=classify(line);
+      const line=cleanTimestamp(unwrapped), outcome=testOutcome(line);
+      if(outcome){
+        let observation=observations.get(outcome.name);
+        if(!observation){
+          if(observations.size>=5000)throw Error('Log exceeds 5000 test observations');
+          observation={name:outcome.name,source:outcome.source};
+          observations.set(outcome.name,observation);
+        }
+        if(!observation[outcome.outcome]){
+          if((retained+=logFile.length+outcome.name.length+outcome.source.length)>5_000_000)
+            throw Error('Report exceeds evidence budget');
+          observation[outcome.outcome]={file:logFile,line:i+1};
+        }
+        if(outcome.outcome==='passed')continue;
+      }
+      const classified=classify(line), code=classified.code;
+      const rule=classified.rule ?? (outcome ? rules.find(r=>r.id==='test-failure') : undefined);
       if(!rule)continue;
       const key=signature(rule.id,line);
       if(raw!==unwrapped){
@@ -144,7 +211,8 @@ export function analyze(sources, {lang='en', baseline}={}) {
       if(locationIndex!==undefined&&(retained+=logFile.length+Math.min(line.length,1200))>5_000_000)
         throw Error('Report exceeds evidence budget');
       if (locationIndex !== undefined) item.locations.push({file:logFile,line:i+1,context:all.slice(Math.max(0,i-1),i+2).map(x=>redact(x.replace(ghColumns, '')).slice(0,1200))});
-      const sourcePath = reportedFile(line.slice(0, 1200), all[i + 1]?.slice(0, 1200), rule.id);
+      const sourcePath = (rule.id==='test-failure' ? outcome?.source : undefined) ??
+        reportedFile(line.slice(0, 1200), all[i + 1]?.slice(0, 1200), rule.id);
       recordError(errorGroups, item, code, sourcePath, logFile, i + 1, locationIndex);
     }
   }
@@ -157,6 +225,11 @@ export function analyze(sources, {lang='en', baseline}={}) {
   }));
   const delta = baseline ? deltaCounts(findings, comparison.resolved) : {new: null, resolved: null};
   const report={schemaVersion:1,lang:locale?'pt-BR':'en',summary:{files:sources.length,lines,signals:findings.reduce((n,f)=>n+f.count,0),groups:findings.length,...delta},findings,errorGroups:grouped};
+  if(observations.size){
+    report.testObservations=[...observations.values()];
+    const changes=compareObservations(previousObservations,report.testObservations);
+    if(changes.length)report.testChanges=changes;
+  }
   if(aliases.size)legacyKeys.set(report,aliases);
   return report;
 }
@@ -232,7 +305,7 @@ export function annotations(report) {
 // Keep the original grouping keys local. Only the export boundary reconciles hashed baselines.
 export function terminalReport(local, shared) {
   const findings = local.findings.map((f, i) => ({...f, status: shared.findings[i].status}));
-  return renderReport({...local, findings, summary: shared.summary}, true);
+  return renderReport({...local, findings, summary: shared.summary, testChanges:shared.testChanges}, true);
 }
 
 function renderReport(report, details) {
@@ -253,6 +326,22 @@ function renderReport(report, details) {
     '| ---: | ---: | ---: |',
     `| ${added} | ${resolved} | ${unchanged} |`, ''
   );
+  const outcomeLabel = outcome => pt ? (outcome==='passed'?'passou':'falhou') : outcome;
+  const evidenceLabel = location => `${escapeMd(location.file)}:${location.line}`;
+  if(report.testObservations?.length){
+    rows.push(`## ${pt ? 'Resultados de testes observados' : 'Observed test outcomes'}`, '');
+    for(const observation of report.testObservations){
+      for(const outcome of ['passed','failed']) if(observation[outcome])
+        rows.push(`- ${escapeMd(observation.name)} · ${outcomeLabel(outcome)} · ${evidenceLabel(observation[outcome])}`);
+    }
+    rows.push('', pt ? 'Novas execuções e investigação são necessárias para estabelecer instabilidade.' :
+      'Reruns and investigation are needed to establish flakiness.', '');
+  }
+  if(report.testChanges?.length){
+    rows.push(`## ${pt ? 'Observações alteradas entre execuções' : 'Changed observations across runs'}`, '');
+    for(const change of report.testChanges) rows.push(`- ${escapeMd(change.name)} · ${outcomeLabel(change.previous)} (${evidenceLabel(change.previousLocation)}) → ${outcomeLabel(change.current)} (${evidenceLabel(change.currentLocation)})`);
+    rows.push('');
+  }
   if (report.context) rows.push(`## ${pt ? 'Contexto do projeto' : 'Project context'}`, '', escapeMd(JSON.stringify(report.context)), '', escapeMd(report.investigation.explanation), '');
   if (report.validation) rows.push(`## ${pt ? 'Validação' : 'Validation'}`, '', escapeMd(JSON.stringify(report.validation)), '');
   if (report.repair) rows.push(`## ${pt ? 'Correção' : 'Repair'}`, '', escapeMd(JSON.stringify(report.repair)), '');
@@ -335,6 +424,11 @@ export async function exportReport(report,baseline){
   const errorGroups=report.errorGroups.map(g=>({...g,files:g.files.map(file=>({...file,
     findings:file.findings.map(entry=>({...entry,signature:hashes.get(entry.signature)}))}))}));
   const out={...report,summary,findings,errorGroups};
+  if(baseline!==undefined){
+    const changes=compareObservations(baselineObservations(baseline),report.testObservations??[]);
+    if(changes.length)out.testChanges=changes;
+    else delete out.testChanges;
+  }
   if(out.investigation)out.investigation={...out.investigation,primarySignature:hashes.get(out.investigation.primarySignature)??null};
   return out;
 }

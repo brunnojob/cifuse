@@ -65,6 +65,20 @@ function render() {
   if (baseline) root.append(node('p', `${stats.new} ${t('new', 'novos')} · ${stats.resolved} ${t('resolved signatures', 'assinaturas resolvidas')}`, 'stats'));
   root.append(node('p', t('A quiet report does not prove a successful build.', 'A ausência de sinais não comprova sucesso.'), 'notice'));
 
+  const outcomeLabel = outcome => t(outcome, outcome==='passed'?'passou':'falhou');
+  const evidenceLabel = location => `${location.file}:${location.line}`;
+  if(report.testObservations?.length){
+    root.append(node('h2',t('Observed test outcomes','Resultados de testes observados')));
+    for(const observation of report.testObservations) for(const outcome of ['passed','failed']) if(observation[outcome])
+      root.append(node('p',`${observation.name} · ${outcomeLabel(outcome)} · ${evidenceLabel(observation[outcome])}`));
+    root.append(node('p',t('Reruns and investigation are needed to establish flakiness.','Novas execuções e investigação são necessárias para estabelecer instabilidade.'),'notice'));
+  }
+  if(report.testChanges?.length){
+    root.append(node('h2',t('Changed observations across runs','Observações alteradas entre execuções')));
+    for(const change of report.testChanges)
+      root.append(node('p',`${change.name} · ${outcomeLabel(change.previous)} (${evidenceLabel(change.previousLocation)}) → ${outcomeLabel(change.current)} (${evidenceLabel(change.currentLocation)})`));
+  }
+
   const findings = new Map(report.findings.map(finding => [finding.signature, finding]));
   for (const group of report.errorGroups) {
     const details = node('details', '', 'error-group');

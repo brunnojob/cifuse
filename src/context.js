@@ -38,7 +38,7 @@ function likelyCause(finding, t) {
   }
   if (finding.rule !== 'missing-module') return;
 
-  const specifier = /^(?:##\[error\]\s*)?(?:Error:\s*)?(?:Cannot find module|Cannot find package|Can't resolve)\s+['"](\.[^'"]+)['"]/.exec(finding.evidence)?.[1];
+  const specifier = /^(?:##\[error\]\s*)?(?:[^\s:]+(?::\d+){1,2}:\s*)?(?:Error(?:\s+\[[A-Z0-9_]+\])?:\s*)?(?:Cannot find module|Cannot find package|Can't resolve)\s+['"](\.[^'"]+)['"]/.exec(finding.evidence)?.[1];
   if (!specifier) return;
   const reported = sourceLocations(finding.evidence, {diagnosticOnly: true});
   const matches = finding.codeDiagnostics.filter(diagnostic =>

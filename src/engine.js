@@ -278,9 +278,19 @@ function appendEvidence(rows, finding, locations, pt, sourcePath, details) {
   rows.push(...locations.map(location => `- ${escapeMd(location.file)}:${location.line}`), '');
 }
 
-export function markdown(report) {
-  return renderReport(report, false);
+export function markdown(report, options) {
+  return renderReport(report, false, options);
 }
+
+function limitGroups(errorGroups, top) {
+  if (top === undefined) return {groups: errorGroups, hidden: 0};
+  if (!Number.isSafeInteger(top) || top < 1) throw new RangeError('top must be a positive integer');
+  const ranked = [...errorGroups].sort((a, b) => b.count - a.count);
+  return {groups: ranked.slice(0, top), hidden: Math.max(0, ranked.length - top)};
+}
+const hiddenNotice = (hidden, pt) => pt
+  ? `+${hidden} ${hidden === 1 ? 'grupo oculto' : 'grupos ocultos'}`
+  : `+${hidden} more ${hidden === 1 ? 'group' : 'groups'} hidden`;
 
 const commandText = text => redact(text).toWellFormed().replace(
   /[\x00-\x09\x0b\x0c\x0e-\x1f\x7f-\x9f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' '
@@ -288,11 +298,12 @@ const commandText = text => redact(text).toWellFormed().replace(
 const commandProperty = text => commandText(text).replace(/:/g, '%3A').replace(/,/g, '%2C');
 
 // One GitHub workflow command per error group and file.
-export function annotations(report) {
+export function annotations(report, {top} = {}) {
   const pt = report.lang === 'pt-BR';
   const findings = new Map(report.findings.map(finding => [finding.signature, finding]));
+  const {groups, hidden} = limitGroups(report.errorGroups, top);
   const rows = [];
-  for (const group of report.errorGroups) {
+  for (const group of groups) {
     const title = group.code ? `${group.code} · ${group.title}` : group.title;
     for (const file of group.files) {
       const entry = file.findings[0];
@@ -313,16 +324,17 @@ export function annotations(report) {
       rows.push(`::error ${properties.join(',')}::${commandText(`${source}×${file.count} · ${finding.hint} (${pt ? 'primeira ocorrência' : 'first seen'}: ${log})`)}`);
     }
   }
+  if (hidden) rows.push(`::notice title=CIFuse::${commandText(hiddenNotice(hidden, pt))}`);
   return rows.join('\n');
 }
 
 // Keep the original grouping keys local. Only the export boundary reconciles hashed baselines.
-export function terminalReport(local, shared) {
+export function terminalReport(local, shared, options) {
   const findings = local.findings.map((f, i) => ({...f, status: shared.findings[i].status}));
-  return renderReport({...local, findings, summary: shared.summary, testChanges:shared.testChanges}, true);
+  return renderReport({...local, findings, summary: shared.summary, testChanges:shared.testChanges}, true, options);
 }
 
-function renderReport(report, details) {
+function renderReport(report, details, {top} = {}) {
   const pt = report.lang === 'pt-BR';
   const groupCount = report.errorGroups?.length ?? report.summary.groups;
   const rows = [
@@ -364,15 +376,18 @@ function renderReport(report, details) {
   if (report.repair) rows.push(`## ${pt ? 'Correção' : 'Repair'}`, '', escapeMd(JSON.stringify(report.repair)), '');
 
   if (!report.errorGroups) {
-    for (const finding of report.findings) {
+    const {groups, hidden} = limitGroups(report.findings, top);
+    for (const finding of groups) {
       rows.push(`## ${escapeMd(finding.title)} (${finding.count})`, '');
       appendEvidence(rows, finding, finding.locations, pt, undefined, details);
     }
+    if (hidden) rows.push(hiddenNotice(hidden, pt), '');
     return rows.join('\n');
   }
 
   const findings = new Map(report.findings.map(finding => [finding.signature, finding]));
-  for (const group of report.errorGroups) {
+  const {groups, hidden} = limitGroups(report.errorGroups, top);
+  for (const group of groups) {
     const title = group.code ? `${group.code} · ${group.title}` : group.title;
     rows.push(`## ${escapeMd(title)} (${group.count})`, '');
     for (const file of group.files) {
@@ -391,6 +406,7 @@ function renderReport(report, details) {
       }
     }
   }
+  if (hidden) rows.push(hiddenNotice(hidden, pt), '');
   return rows.join('\n');
 }
 

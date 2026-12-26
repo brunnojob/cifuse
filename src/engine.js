@@ -297,6 +297,31 @@ const commandText = text => redact(text).toWellFormed().replace(
 ).replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
 const commandProperty = text => commandText(text).replace(/:/g, '%3A').replace(/,/g, '%2C');
 
+// XML 1.0 only allows these Unicode ranges; escape both attributes and text.
+const escapeXml = value => redact(value).replace(/[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, ' ')
+  .replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[c]);
+
+export function junit(report, {top} = {}) {
+  const pt = report.lang === 'pt-BR';
+  const {groups, hidden} = limitGroups(report.errorGroups, top);
+  const rows = ['<?xml version="1.0" encoding="UTF-8"?>',
+    `<testsuite name="CIFuse" tests="${groups.length}" failures="${groups.length}" errors="0" skipped="0">`];
+  for (const group of groups) {
+    const title = group.code ? `${group.code} · ${group.title}` : group.title;
+    const evidence = group.files.map(file => {
+      const log = file.findings[0].firstLocation;
+      const prefix = file.kind === 'source' ? file.path + ' · ' : '';
+      return `${prefix}×${file.count} · ${pt ? 'primeira ocorrência' : 'first seen'}: ${log.file}:${log.line}`;
+    }).join('\n');
+    rows.push(`  <testcase classname="CIFuse" name="${escapeXml(title)}">`,
+      `    <failure message="${escapeXml(group.title)}">${escapeXml(evidence)}</failure>`,
+      '  </testcase>');
+  }
+  if (hidden) rows.push(`  <system-out>${escapeXml(hiddenNotice(hidden, pt))}</system-out>`);
+  rows.push('</testsuite>');
+  return rows.join('\n');
+}
+
 // One GitHub workflow command per error group and file.
 export function annotations(report, {top} = {}) {
   const pt = report.lang === 'pt-BR';

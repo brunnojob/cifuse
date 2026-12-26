@@ -4,7 +4,7 @@ import {spawnSync} from 'node:child_process';
 import {mkdtemp,writeFile,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {annotations,markdown} from '../src/engine.js';
+import {analyze,annotations,junit,markdown} from '../src/engine.js';
 const cli=(...args)=>spawnSync(process.execPath,['bin/cifuse.js',...args],{encoding:'utf8'});
 test('local TTY distinguishes TS2322 messages at one position while exports stay private',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'cifuse-local-'));
@@ -71,6 +71,46 @@ test('a log path after --demo still adds a second input',()=>{
   assert.equal(JSON.parse(result.stdout).summary.signals,16);
 });
 test('threshold and invalid arguments use distinct exit codes',()=>{assert.equal(cli('--demo','--fail-on','findings').status,1);for(const args of [['--nope'],['--demo','--format','xml'],['--demo','--lang','xx'],['--demo','--fail-on','new'],['--demo','--fail-on-new'],['absent.log']])assert.equal(cli(...args).status,2);});
+test('JUnit maps each error group once and preserves log evidence without excerpts',()=>{
+  const run=(...args)=>spawnSync(process.execPath,['bin/cifuse.js','-','--format','junit',...args],{
+    input:['src/a.ts(2,1): error TS2322: Type PrivateType',
+      'src/a.ts(3,1): error TS2322: Type OtherPrivateType',
+      'src/b.ts(4,1): error TS2322: Type ThirdPrivateType',
+      'fatal: TOKEN=neverDisplayThis'].join('\n'),encoding:'utf8'});
+  const result=run();
+  assert.equal(result.status,0,result.stderr);
+  assert.match(result.stdout,/^<\?xml version="1.0" encoding="UTF-8"\?>/);
+  assert.match(result.stdout,/<testsuite name="CIFuse" tests="2" failures="2" errors="0" skipped="0">/);
+  assert.equal(result.stdout.match(/<testcase /g)?.length,2);
+  assert.match(result.stdout,/<testcase classname="CIFuse" name="TS2322 · Static type or compiler diagnostic">/);
+  assert.match(result.stdout,/src\/a\.ts · .*stdin:1/);
+  assert.match(result.stdout,/src\/b\.ts · .*stdin:3/);
+  assert.doesNotMatch(result.stdout,/PrivateType|neverDisplayThis/);
+  assert.equal(run('--fail-on','findings').status,1);
+  const top=run('--top','1','--lang','pt-BR');
+  assert.equal(top.status,0,top.stderr);
+  assert.match(top.stdout,/tests="1" failures="1"/);
+  assert.match(top.stdout,/<system-out>\+1 grupo oculto<\/system-out>/);
+  assert.equal(run('--top','1','--fail-on','findings').status,1);
+  assert.match(spawnSync(process.execPath,['bin/cifuse.js','-','--format','junit'],{
+    input:'all good',encoding:'utf8'}).stdout,/tests="0" failures="0"/);
+});
+
+test('JUnit escapes XML metacharacters and removes invalid XML characters',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'cifuse-junit-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  // Windows disallows several XML-sensitive characters in file names.
+  const file=join(dir,"a&b's.log");
+  await writeFile(file,'fatal: private details');
+  const result=cli(file,'--format','junit');
+  assert.equal(result.status,0,result.stderr);
+  assert.match(result.stdout,/a&amp;b&apos;s\.log:1/);
+  assert.doesNotMatch(result.stdout,/private details/);
+  const xml=junit(analyze([{name:"x<&>\"'\u0001\uFFFE😀.log",text:'fatal: private details'}]));
+  assert.ok(xml.includes('x&lt;&amp;&gt;&quot;&apos;  😀.log:1'));
+  assert.doesNotMatch(xml,/private details|[\u0001\uFFFE]/);
+});
+
 test('stdin redacts and Portuguese works',()=>{const r=spawnSync(process.execPath,['bin/cifuse.js','-','--lang','pt-BR'],{input:'Error: TOKEN=veryprivate',encoding:'utf8'});assert.equal(r.status,0);assert.ok(!r.stdout.includes('veryprivate'));assert.match(r.stdout,/relatório/);});
 test('baseline counts distinct signatures, not error codes or occurrences',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'cifuse-delta-'));

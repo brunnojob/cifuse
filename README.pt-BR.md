@@ -45,6 +45,8 @@ node bin/cifuse.js build.log --repo . --format github --summary
 
 `--format github` imprime um comando `::error` por grupo de erro e arquivo. `--summary` acrescenta o relatório Markdown a `GITHUB_STEP_SUMMARY` e não faz nada quando a variável não está definida. O resumo tem limite de 900 KiB. Ambos omitem trechos de logs e de código.
 
+Use `node bin/cifuse.js build.log --format junit > report.xml` para painéis de CI. O relatório gera um caso de teste com falha por grupo exibido, com contagens de ocorrências e a primeira localização no log de cada arquivo, sem trechos brutos. A ausência de sinais gera zero casos de teste e não comprova sucesso da compilação.
+
 Com `--repo`, o CIFuse inclui o arquivo e a linha quando consegue verificar o local no código. Os diagnósticos sem verificação ainda aparecem como anotações do job.
 
 Experimente os exemplos de [GitLab CI](examples/.gitlab-ci.yml) e [CircleCI](examples/.circleci/config.yml) em uma cópia local do CIFuse. Ambos usam `npx --offline --package=.` para executar a CLI local com `examples/build.log` e imprimir JSON sem baixar pacotes do registro nem usar uma chave de API. Substitua o caminho de exemplo pelo log do seu job. Em outro repositório, indique em `--package` o caminho para uma cópia local do CIFuse.
@@ -60,7 +62,7 @@ O CIFuse mantém as correspondências com assinaturas anteriores para as mesmas 
 - Agrupa diagnósticos por código ou categoria e depois por arquivo. A contagem inclui todas as ocorrências.
 - Reconhece 12 famílias de padrões de compilação, dependências, testes e infraestrutura.
 - Compara assinaturas novas, existentes e resolvidas entre relatórios.
-- Exporta JSON e Markdown, com interface e relatórios em inglês ou PT-BR.
+- Exporta JSON, Markdown e XML JUnit, com interface e relatórios em inglês ou PT-BR.
 - Funciona offline após carregar, sem backend, conta ou chave de IA.
 
 O relatório indica **causa provável** quando o pnpm informa diretamente que o lockfile está desatualizado ou quando o código fornecido confirma uma diferença única de maiúsculas e minúsculas no import da linha indicada. Os demais diagnósticos incluem evidências e sugestões de investigação. A correção automática de imports exige teste falhando antes e passando depois. A ocultação de credenciais comuns é parcial. Revise os relatórios antes de compartilhar.

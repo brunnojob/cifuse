@@ -3,10 +3,10 @@ import {lstat} from 'node:fs/promises';
 import {appendSummary,boundedRead,boundedText,inputPath} from '../src/io.js';
 import {enrich} from '../src/context.js';
 import {fileURLToPath} from 'node:url';
-import {analyze,annotations,markdown,terminalReport,MAX_BYTES,exportReport,parseBaseline} from '../src/engine.js';
+import {analyze,annotations,junit,markdown,terminalReport,MAX_BYTES,exportReport,parseBaseline} from '../src/engine.js';
 const demoStacks=['node','pytest','go','cargo'];
 const usage=`CIFuse 0.2.1 — evidence first CI triage
-Usage: cifuse [scan] [file.log ... | - | --demo [${demoStacks.join('|')}]] [--format json|markdown|github | --local-details] [--lang en|pt-BR]
+Usage: cifuse [scan] [file.log ... | - | --demo [${demoStacks.join('|')}]] [--format json|markdown|github|junit | --local-details] [--lang en|pt-BR]
               [--baseline report.json] [--fail-on findings|new | --fail-on-new] [--top N] [--summary]
 Exit: 0 completed, 1 threshold matched, 2 input/usage error.
 Input limit: 5 MiB with names, 100 files, 100000 lines, 16384 units/line, 5000 signatures. Analysis is offline by default.
@@ -19,6 +19,7 @@ Input limit: 5 MiB with names, 100 files, 100000 lines, 16384 units/line, 5000 s
                               Cannot be redirected, used in CI or combined with --format.
 Default Markdown and JSON omit excerpts. JSON diagnosis.evidence contains the rule title only.
   --format github             Print one GitHub annotation per error group and file
+  --format junit              Print JUnit XML with one failing testcase per error group
   --top N                     Show only the top N highest-count failure groups
   --summary                   Append the Markdown report to GITHUB_STEP_SUMMARY when set
   --repo PATH                 Read tracked source/config files for context
@@ -66,7 +67,7 @@ async function main() {
   }
   if(localDetails && (format || !process.stdout.isTTY || process.env.CI || process.env.GITHUB_ACTIONS))
     throw Error('--local-details requires a local interactive terminal without --format or CI');
-  if(format && !['json','markdown','github'].includes(format))throw Error('Format must be json, markdown or github');
+  if(format && !['json','markdown','github','junit'].includes(format))throw Error('Format must be json, markdown, github or junit');
   if(top!==undefined){
     if(!/^[1-9]\d*$/.test(top)||!Number.isSafeInteger(Number(top)))throw Error('--top must be a positive integer');
     top=Number(top);
@@ -104,7 +105,8 @@ async function main() {
   const shared=await exportReport(report,options.baseline);
   if(summary)await appendSummary(markdown(shared,{top}),shared.lang);
   const output=localDetails ? terminalReport(report,shared,{top}) :
-    format==='json' ? JSON.stringify(shared,null,2) : format==='github' ? annotations(shared,{top}) : markdown(shared,{top});
+    format==='json' ? JSON.stringify(shared,null,2) : format==='github' ? annotations(shared,{top}) :
+    format==='junit' ? junit(shared,{top}) : markdown(shared,{top});
   if(output)console.log(output);
   if((failOn==='findings'&&shared.findings.length)||(failOn==='new'&&shared.summary.new))process.exitCode=1;
 }

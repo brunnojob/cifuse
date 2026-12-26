@@ -53,6 +53,8 @@ node bin/cifuse.js build.log --repo . --format github --summary
 
 `--format github` prints one `::error` command per error group and file. `--summary` appends the Markdown report to `GITHUB_STEP_SUMMARY` and does nothing when it is unset. The summary stops at 900 KiB. Both omit log and source excerpts.
 
+Run `node bin/cifuse.js build.log --format junit > report.xml` for CI dashboards. This produces one failing testcase per displayed error group, with occurrence counts and the first log location for each file, without raw excerpts. No findings produce zero testcases, not proof of a successful build.
+
 With `--repo`, CIFuse attaches file and line when it can verify the source location. Unverified findings still appear as job annotations.
 
 Try the [GitLab CI](examples/.gitlab-ci.yml) or [CircleCI](examples/.circleci/config.yml) example in a CIFuse checkout. Both use `npx --offline --package=.` to run the local CLI on `examples/build.log` and print JSON without a registry download or API key. Replace the sample path with your own job log. In another repository, point `--package` at a local CIFuse checkout.
@@ -71,7 +73,7 @@ CIFuse retains matches to older baseline signatures for the same wrapped log lin
 - Optionally imports failed GitHub jobs, updates a PR report or opens a validated repair PR.
 - Recognizes 12 pattern families across dependencies, compilers, tests and infrastructure.
 - Compares reports for new, existing and resolved signatures.
-- Exports JSON and Markdown; supports English and Brazilian Portuguese.
+- Exports JSON, Markdown and JUnit XML; supports English and Brazilian Portuguese.
 - Runs offline after loading. No backend, account, AI key or runtime dependencies.
 - Redacts common credential formats from reports, including surrounding context. This is best effort, **not a secret scanner**.
 

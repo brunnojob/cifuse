@@ -35,6 +35,14 @@ node bin/cifuse.js build.log --repo . --format github --summary
 
 Com `--repo`, o CIFuse inclui o arquivo e a linha quando consegue verificar o local no código. Os diagnósticos sem verificação ainda aparecem como anotações do job.
 
+Envie os logs de jobs com falha direto do GitHub CLI, sem arquivo temporário:
+
+```sh
+gh run view <run-id> --log-failed | node bin/cifuse.js scan - --lang pt-BR
+```
+
+O CIFuse mantém as correspondências com assinaturas anteriores para as mesmas linhas de log com prefixo. Se um job ou uma etapa mudou de nome, gere uma nova referência usando o log da execução anterior para fazer uma comparação precisa.
+
 - Agrupa diagnósticos por código ou categoria e depois por arquivo. A contagem inclui todas as ocorrências.
 - Reconhece 12 famílias de padrões de compilação, dependências, testes e infraestrutura.
 - Compara assinaturas novas, existentes e resolvidas entre relatórios.

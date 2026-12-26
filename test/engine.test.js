@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {analyze,redact,markdown,MAX_BYTES} from '../src/engine.js';
+import {analyze,redact,markdown,MAX_BYTES,exportReport} from '../src/engine.js';
 import {rules} from '../src/rules.js';
 const scan=(text,options)=>analyze([{name:'build.log',text}],options);
 test('deduplicates timestamps and preserves exact source lines',()=>{const r=scan('2026-01-01T10:00:00Z Error: connect ECONNREFUSED host:5432\n2026-01-01T10:01:00Z Error: connect ECONNREFUSED host:5432');assert.equal(r.findings.length,1);assert.equal(r.findings[0].count,2);assert.deepEqual(r.findings[0].locations.map(l=>l.line),[1,2]);assert.equal(r.findings[0].rule,'network-failure');});
@@ -149,3 +149,69 @@ test('recognizes ENOTFOUND as a DNS error code without matching embedded text', 
 });
 
 test('successful Python run produces no findings',()=>{assert.equal(scan('python -m pytest\nAll dependencies imported\nOK').summary.groups,0);});
+
+const ghLog = (job, step, ...lines) => lines.map(line => `${job}\t${step}\t2026-01-01T10:00:00.1234567Z ${line}`).join('\n');
+test('strips the job and step columns from gh run view logs', () => {
+  const report = scan([
+    // gh keeps the BOM that starts each step log, so it lands after the second tab.
+    'test (22)\tRun npm test\t\ufeff2026-01-01T10:00:00.1234567Z ENOSPC',
+    ghLog('test (22)', 'Run npm test', '\u001b[31msrc/a.ts(3,5): error TS2322: Type A\u001b[0m', "ModuleNotFoundError: No module named 'requests'"),
+    ghLog('test (24)', 'Run npm test', 'src/a.ts(3,5): error TS2322: Type A', "ModuleNotFoundError: No module named 'requests'")
+  ].join('\n'));
+  assert.deepEqual(report.findings.map(f => [f.rule, f.count, f.evidence]), [
+    ['disk-full', 1, 'ENOSPC'],
+    ['type-error', 2, 'src/a.ts(3,5): error TS2322: Type A'],
+    ['missing-module', 2, "ModuleNotFoundError: No module named 'requests'"]
+  ]);
+  const typeErrors = report.errorGroups.find(group => group.code === 'TS2322');
+  assert.deepEqual(typeErrors.files.map(f => [f.kind, f.path, f.count]), [['source', 'src/a.ts', 2]]);
+});
+test('gives a gh run view log the same signatures as the plain log', () => {
+  const lines = ['error[E0308]: mismatched types', '  --> src/lib.rs:4:2', 'FAIL test/a.test.js'];
+  const piped = scan(ghLog('build', 'UNKNOWN STEP', ...lines));
+  const plain = scan(lines.join('\n'));
+  assert.deepEqual(piped.findings.map(f => f.signature), plain.findings.map(f => f.signature));
+  assert.deepEqual(piped.errorGroups, plain.errorGroups);
+});
+test('keeps tab separated text that is not a gh run view prefix', () => {
+  const line = 'src/a.ts\t3\terror TS2322: Type A';
+  assert.equal(scan(line).findings[0].evidence, line);
+  const noTime = 'build\tcompile\t2026 ENOSPC';
+  assert.equal(scan(noTime).findings[0].evidence, noTime);
+  // GitHub always writes seven fractional digits, so other tab separated logs keep their columns.
+  const otherLog = 'ENOSPC\t/var\t2026-01-01T10:00:00Z cleanup finished';
+  assert.equal(scan(otherLog).findings[0].evidence, otherLog);
+});
+test('a step name that looks like a credential does not hide the errors of the step', () => {
+  for (const step of ['Run curl -H "Authorization: Bearer $T"', 'Set API_KEY:']) {
+    const report = scan(ghLog('deploy', step, 'ENOSPC', 'Error: TOKEN=private rejected'));
+    assert.deepEqual(report.findings.map(f => f.evidence), ['ENOSPC', 'Error: TOKEN=[REDACTED] rejected']);
+    assert.ok(!JSON.stringify(report).includes('private'));
+  }
+});
+
+test('wrapped GitHub logs still compare with raw and hashed pre-normalization baselines', async () => {
+  // Captured from the previous CIFuse CLI using these two wrapped lines and ENOSPC.
+  const oldKeys = [
+    'type-error:linux-test build #-#-31t01:#:#.0978467z src/app.ts(#,#): error ts2322: type a is not assignable to type b.',
+    'type-error:windows-test build #-#-31t01:#:#.0978467z src/app.ts(#,#): error ts2322: type a is not assignable to type b.',
+    'disk-full:enospc'
+  ];
+  const oldHashes = [
+    'sha256:224a42443c8c12ec1c530e37ebd3e62f0e6a8a3c35ae97007ccc25a1e767215f',
+    'sha256:00ad8ba589363da39a865fef9ca763e53c1b200dee7dba4ea9eb258d11fd9f81',
+    'sha256:953b2754a015754d504b13bdac48328571cbdd2e1f60cf7888a5156ca660485d'
+  ];
+  const baselineFor = keys => ({schemaVersion: 1, findings: keys.map(signature => ({signature}))});
+  const wrapped = ['linux-test','windows-test'].map(name =>
+    name + '\tBuild\t2025-10-31T01:03:44.0978467Z src/app.ts(12,1): error TS2322: Type A is not assignable to type B.');
+  const log = [...wrapped, "Cannot find module 'other'"].join('\n');
+  const report = scan(log, {baseline: baselineFor(oldKeys)});
+  assert.deepEqual([report.summary.new,report.summary.resolved,report.summary.unchanged], [1,1,1]);
+  for (const keys of [oldKeys, oldHashes]) {
+    const shared = await exportReport(scan(log), baselineFor(keys));
+    assert.deepEqual([shared.summary.new,shared.summary.resolved,shared.summary.unchanged], [1,1,1]);
+    assert.deepEqual(shared.findings.map(({status,count}) => [status,count]), [['existing',2],['new',1]]);
+    assert.doesNotMatch(JSON.stringify(shared), /linux-test|windows-test/);
+  }
+});

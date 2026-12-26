@@ -1,14 +1,20 @@
 #!/usr/bin/env node
+import {lstat} from 'node:fs/promises';
 import {appendSummary,boundedRead,boundedText,inputPath} from '../src/io.js';
 import {enrich} from '../src/context.js';
 import {fileURLToPath} from 'node:url';
 import {analyze,annotations,markdown,terminalReport,MAX_BYTES,exportReport,parseBaseline} from '../src/engine.js';
 const demoStacks=['node','pytest','go','cargo'];
 const usage=`CIFuse 0.2.1 — evidence first CI triage
-Usage: cifuse [file.log ... | - | --demo [${demoStacks.join('|')}]] [--format json|markdown|github | --local-details] [--lang en|pt-BR]
+Usage: cifuse [scan] [file.log ... | - | --demo [${demoStacks.join('|')}]] [--format json|markdown|github | --local-details] [--lang en|pt-BR]
               [--baseline report.json] [--fail-on findings|new | --fail-on-new] [--summary]
 Exit: 0 completed, 1 threshold matched, 2 input/usage error.
 Input limit: 5 MiB with names, 100 files, 100000 lines, 16384 units/line, 5000 signatures. Analysis is offline by default.
+  gh run view ID --log-failed | cifuse scan -
+                              Read failed job logs from the GitHub CLI.
+                              Use ./scan for a log file named scan.
+  cifuse scan -               Read a GitHub CLI log from stdin, when no local file is named scan.
+                              Pipe gh run view ID --log-failed into this command.
   --local-details             Show filtered log and source excerpts on a local TTY only.
                               Cannot be redirected, used in CI or combined with --format.
 Default Markdown and JSON omit excerpts. JSON diagnosis.evidence contains the rule title only.
@@ -25,6 +31,10 @@ Validation executes project code. Only use trusted repositories and commands.`;
 async function main() {
   const args=process.argv.slice(2), files=[],options={}; let format,localDetails=false,summary=false,failOn,repo,repository,commit,githubRun,command,fix=false,patchPath,openPr=false;
   const take=()=>{const value=args.shift();if(!value||value.startsWith('--'))throw Error('Missing option value');return value;};
+  if(args[0]==='scan'&&args.length>1){
+    const log=await lstat('scan').catch(error=>{if(error.code!=='ENOENT')throw error;});
+    if(!log)args.shift();
+  }
   while(args.length) {
     const arg=args.shift();
     if(arg==='--help'||arg==='-h'){console.log(usage);return;}

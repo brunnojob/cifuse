@@ -12,11 +12,32 @@ export function redact(value) {
     .replace(/(https?:\/\/)[^:\s/@]+:[^\s/@]+@/g, '$1[REDACTED]@')
     .replace(/([?&](?:token|key|secret|password)=)[^&\s]+/gi, '$1[REDACTED]');
 }
-function clean(line) {
-  return redact(line).replace(/^\d{4}-\d\d-\d\d[T ][\d:.]+Z?\s*/, '').trim();
+// GitHub CLI logs prefix lines with job, step and a UTC timestamp. Keep the
+// original redacted signature available for comparing pre-normalization reports.
+const ghColumns = /^[^\t]+\t[^\t]+\t\ufeff?(?=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{7}Z(?:\s|$))/;
+const legacyKeys = new WeakMap();
+const cleanTimestamp = line => redact(line).replace(/^\d{4}-\d\d-\d\d[T ][\d:.]+Z?\s*/, '').trim();
+const clean = line => cleanTimestamp(line.replace(ghColumns, ''));
+const signatureFor = (rule, cleanLine) =>
+  rule + ':' + cleanLine.replace(/\b\d+(?:\.\d+)?(?:ms|s|m)?\b/g, '#').replace(/\s+/g, ' ').toLowerCase();
+
+export const signature = (rule, line) => signatureFor(rule, clean(line));
+
+function classify(line) {
+  const rule = rules.find(entry => entry.match.test(line));
+  const code = errorCode(rule?.id, line);
+  return {rule: rule ?? (code ? rules.at(-1) : undefined), code};
 }
-export function signature(ruleId, line) {
-  return ruleId + ':' + clean(line).replace(/\b\d+(?:\.\d+)?(?:ms|s|m)?\b/g, '#').replace(/\s+/g, ' ').toLowerCase();
+
+function compareSignatures(previous, lookup) {
+  const existing = new Set();
+  let resolved = 0;
+  for (const key of previous) {
+    const match = lookup(key);
+    if (match) existing.add(match);
+    else resolved++;
+  }
+  return {existing, resolved};
 }
 
 function reportedFile(line, nextLine, rule) {
@@ -90,6 +111,7 @@ export function analyze(sources, {lang='en', baseline}={}) {
   if(baseline!==undefined && (baseline?.schemaVersion!==1||!Array.isArray(baseline.findings)||baseline.findings.length>5000||
     baseline.findings.some(f=>typeof f?.signature!=='string')))throw new TypeError('Invalid CIFuse v1 baseline report');
   let retained=0;
+  const aliases=new Map();
   const locale=lang==='pt-BR'?1:0, groups=new Map(), errorGroups=new Map(); let lines=0;
   for (const source of sources) {
     if(source.name.length>4096)throw Error('Log name exceeds limit');
@@ -98,12 +120,19 @@ export function analyze(sources, {lang='en', baseline}={}) {
     const all=source.text.split(/\r?\n/,100001-lines); lines+=all.length;
     if(lines>100000||all.some(line=>line.length>16384))throw Error('Log exceeds line limits');
     for (let i=0;i<all.length;i++) {
-      const line=clean(all[i]);
-      let rule=rules.find(r=>r.match.test(line));
-      const code=errorCode(rule?.id,line);
-      if (!rule && !code) continue;
-      rule ??= rules.at(-1);
+      const raw=all[i], unwrapped=raw.replace(ghColumns, '');
+      const line=cleanTimestamp(unwrapped);
+      const {rule, code}=classify(line);
+      if(!rule)continue;
       const key=signature(rule.id,line);
+      if(raw!==unwrapped){
+        const oldLine=cleanTimestamp(raw), previousRule=classify(oldLine).rule;
+        if(previousRule){
+          const alias=signatureFor(previousRule.id,cleanTimestamp(oldLine));
+          const prior=aliases.get(alias);
+          aliases.set(alias,prior===undefined||prior===key?key:null);
+        }
+      }
       let item=groups.get(key);
       if (!item) {
         if(groups.size>=5000)throw Error('Log exceeds 5000 signatures');
@@ -114,20 +143,22 @@ export function analyze(sources, {lang='en', baseline}={}) {
       const locationIndex = item.locations.length < 10 ? item.locations.length : undefined;
       if(locationIndex!==undefined&&(retained+=logFile.length+Math.min(line.length,1200))>5_000_000)
         throw Error('Report exceeds evidence budget');
-      if (locationIndex !== undefined) item.locations.push({file:logFile,line:i+1,context:all.slice(Math.max(0,i-1),i+2).map(x=>redact(x).slice(0,1200))});
+      if (locationIndex !== undefined) item.locations.push({file:logFile,line:i+1,context:all.slice(Math.max(0,i-1),i+2).map(x=>redact(x.replace(ghColumns, '')).slice(0,1200))});
       const sourcePath = reportedFile(line.slice(0, 1200), all[i + 1]?.slice(0, 1200), rule.id);
       recordError(errorGroups, item, code, sourcePath, logFile, i + 1, locationIndex);
     }
   }
   const previous=new Set(baseline?.findings.map(f=>f.signature)??[]);
-  const findings=[...groups.values()].map(f=>({...f,status:baseline?(previous.has(f.signature)?'existing':'new'):'uncompared'}));
-  const current=new Set(findings.map(f=>f.signature));
+  const comparison=compareSignatures(previous,key=>groups.has(key)?key:aliases.get(key));
+  const findings=[...groups.values()].map(f=>({...f,status:baseline?(comparison.existing.has(f.signature)?'existing':'new'):'uncompared'}));
   const grouped = Array.from(errorGroups.values(), ({files, ...group}) => ({
     ...group,
     files: Array.from(files.values(), ({findings, ...file}) => ({...file, findings: [...findings.values()]}))
   }));
-  const delta = baseline ? deltaCounts(findings, [...previous].filter(s => !current.has(s)).length) : {new: null, resolved: null};
-  return {schemaVersion:1,lang:locale?'pt-BR':'en',summary:{files:sources.length,lines,signals:findings.reduce((n,f)=>n+f.count,0),groups:findings.length,...delta},findings,errorGroups:grouped};
+  const delta = baseline ? deltaCounts(findings, comparison.resolved) : {new: null, resolved: null};
+  const report={schemaVersion:1,lang:locale?'pt-BR':'en',summary:{files:sources.length,lines,signals:findings.reduce((n,f)=>n+f.count,0),groups:findings.length,...delta},findings,errorGroups:grouped};
+  if(aliases.size)legacyKeys.set(report,aliases);
+  return report;
 }
 const escapeMd = s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])).replace(/([\\`*_{}\[\]()#+!|])/g,'\\$1').replace(/[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/g,' ').replace(/[@~]/g,c=>'&#'+c.charCodeAt(0)+';');
 const terminalText = text => text.replace(/[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/g, ' ');
@@ -259,20 +290,48 @@ function renderReport(report, details) {
 
 // Preserve schema v1 and compare both legacy and opaque signatures at the export boundary.
 export async function exportReport(report,baseline){
-  const hashes=new Map(),encoder=new TextEncoder();
-  await Promise.all(report.findings.map(async f=>{
-    const digest=await crypto.subtle.digest('SHA-256',encoder.encode(f.signature));
-    hashes.set(f.signature,'sha256:'+Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join(''));
+  const hashes=new Map(),encoder=new TextEncoder(),lookup=new Map();
+  async function fingerprint(key){
+    const digest=await crypto.subtle.digest('SHA-256',encoder.encode(key));
+    return 'sha256:'+Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
+  }
+  await Promise.all(report.findings.map(async ({signature})=>{
+    const hash=await fingerprint(signature);
+    hashes.set(signature,hash);
+    lookup.set(signature,signature);
+    lookup.set(hash,signature);
   }));
-  const previous=new Set(baseline?.findings.map(f=>hashes.get(f.signature)??f.signature));
+  const previous=new Set(baseline?.findings.map(f=>f.signature));
+  const aliases=legacyKeys.get(report);
+  if(aliases&&previous.size){
+    const missingHashes=new Set([...previous].filter(key=>key.startsWith('sha256:')&&!lookup.has(key)));
+    let batch=[];
+    async function matchBatch(){
+      await Promise.all(batch.map(async ([alias,signature])=>{
+        const hash=await fingerprint(alias);
+        if(missingHashes.delete(hash))lookup.set(hash,signature);
+      }));
+      batch=[];
+    }
+    for(const [alias,signature] of aliases){
+      if(!signature)continue;
+      if(previous.has(alias)&&!lookup.has(alias))lookup.set(alias,signature);
+      if(missingHashes.size&&!hashes.has(alias)){
+        batch.push([alias,signature]);
+        if(batch.length===256)await matchBatch();
+      }
+    }
+    if(batch.length)await matchBatch();
+  }
+  const comparison=compareSignatures(previous,key=>lookup.get(key));
   const findings=report.findings.map(f=>{
     const signature=hashes.get(f.signature);
-    return {...f,signature,status:baseline?(previous.delete(signature)?'existing':'new'):f.status,
+    return {...f,signature,status:baseline?(comparison.existing.has(f.signature)?'existing':'new'):f.status,
       evidence:f.title,locations:f.locations.map(l=>({...l,context:[]})),
       ...(f.codeLocations?{codeLocations:f.codeLocations.map(l=>({...l,snippet:[]}))}:{}),
       ...(f.diagnosis?{diagnosis:{...f.diagnosis,evidence:[f.title]}}:{})};
   });
-  const summary=baseline?{...report.summary,...deltaCounts(findings,previous.size)}:report.summary;
+  const summary=baseline?{...report.summary,...deltaCounts(findings,comparison.resolved)}:report.summary;
   const errorGroups=report.errorGroups.map(g=>({...g,files:g.files.map(file=>({...file,
     findings:file.findings.map(entry=>({...entry,signature:hashes.get(entry.signature)}))}))}));
   const out={...report,summary,findings,errorGroups};

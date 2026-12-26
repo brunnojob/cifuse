@@ -43,6 +43,14 @@ node bin/cifuse.js build.log --repo . --format github --summary
 
 With `--repo`, CIFuse attaches file and line when it can verify the source location. Unverified findings still appear as job annotations.
 
+Pipe failed job logs straight from the GitHub CLI, without a temporary file:
+
+```sh
+gh run view <run-id> --log-failed | node bin/cifuse.js scan -
+```
+
+CIFuse retains matches to older baseline signatures for the same wrapped log lines. If a job or step was renamed, regenerate a pre-normalization baseline from the previous run’s log for an accurate comparison.
+
 - Groups repeated diagnostics with separate log and verified code locations.
 - Inspects relative imports, dependency declarations and project setup context.
 - Reproduces supported failures, generates a repair patch and checks tests before/after.

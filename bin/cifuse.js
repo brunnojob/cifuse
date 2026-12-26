@@ -7,7 +7,7 @@ import {analyze,annotations,markdown,terminalReport,MAX_BYTES,exportReport,parse
 const demoStacks=['node','pytest','go','cargo'];
 const usage=`CIFuse 0.2.1 — evidence first CI triage
 Usage: cifuse [scan] [file.log ... | - | --demo [${demoStacks.join('|')}]] [--format json|markdown|github | --local-details] [--lang en|pt-BR]
-              [--baseline report.json] [--fail-on findings|new | --fail-on-new] [--summary]
+              [--baseline report.json] [--fail-on findings|new | --fail-on-new] [--top N] [--summary]
 Exit: 0 completed, 1 threshold matched, 2 input/usage error.
 Input limit: 5 MiB with names, 100 files, 100000 lines, 16384 units/line, 5000 signatures. Analysis is offline by default.
   gh run view ID --log-failed | cifuse scan -
@@ -19,6 +19,7 @@ Input limit: 5 MiB with names, 100 files, 100000 lines, 16384 units/line, 5000 s
                               Cannot be redirected, used in CI or combined with --format.
 Default Markdown and JSON omit excerpts. JSON diagnosis.evidence contains the rule title only.
   --format github             Print one GitHub annotation per error group and file
+  --top N                     Show only the top N highest-count failure groups
   --summary                   Append the Markdown report to GITHUB_STEP_SUMMARY when set
   --repo PATH                 Read tracked source/config files for context
   --repository OWNER/REPO     Link verified source locations (requires --commit)
@@ -29,7 +30,7 @@ Default Markdown and JSON omit excerpts. JSON diagnosis.evidence contains the ru
   --open-pr                   Push validated repair and open PR (git/gh auth required)
 Validation executes project code. Only use trusted repositories and commands.`;
 async function main() {
-  const args=process.argv.slice(2), files=[],options={}; let format,localDetails=false,summary=false,failOn,repo,repository,commit,githubRun,command,fix=false,patchPath,openPr=false;
+  const args=process.argv.slice(2), files=[],options={}; let format,localDetails=false,summary=false,failOn,top,repo,repository,commit,githubRun,command,fix=false,patchPath,openPr=false;
   const take=()=>{const value=args.shift();if(!value||value.startsWith('--'))throw Error('Missing option value');return value;};
   if(args[0]==='scan'&&args.length>1){
     const log=await lstat('scan').catch(error=>{if(error.code!=='ENOENT')throw error;});
@@ -48,6 +49,7 @@ async function main() {
     else if(arg==='--patch')patchPath=inputPath(take());
     else if(arg==='--open-pr')openPr=true;
     else if(arg==='--format')format=take();
+    else if(arg==='--top')top=take();
     else if(arg==='--local-details')localDetails=true;
     else if(arg==='--summary')summary=true;
     else if(arg==='--lang')options.lang=take();
@@ -65,6 +67,10 @@ async function main() {
   if(localDetails && (format || !process.stdout.isTTY || process.env.CI || process.env.GITHUB_ACTIONS))
     throw Error('--local-details requires a local interactive terminal without --format or CI');
   if(format && !['json','markdown','github'].includes(format))throw Error('Format must be json, markdown or github');
+  if(top!==undefined){
+    if(!/^[1-9]\d*$/.test(top)||!Number.isSafeInteger(Number(top)))throw Error('--top must be a positive integer');
+    top=Number(top);
+  }
   if(options.lang&&!['en','pt-BR'].includes(options.lang))throw Error('Language must be en or pt-BR');
   if(failOn&&!['findings','new'].includes(failOn))throw Error('Threshold must be findings or new');
   if(failOn==='new'&&!options.baseline)throw Error('--fail-on new requires --baseline');
@@ -96,9 +102,9 @@ async function main() {
   else if(command)report.validation=validateCommand(command,repo);
   if((report.validation&&!report.validation.passed)||(report.repair&&report.repair.status!=='validated'))process.exitCode=1;
   const shared=await exportReport(report,options.baseline);
-  if(summary)await appendSummary(markdown(shared),shared.lang);
-  const output=localDetails ? terminalReport(report,shared) :
-    format==='json' ? JSON.stringify(shared,null,2) : format==='github' ? annotations(shared) : markdown(shared);
+  if(summary)await appendSummary(markdown(shared,{top}),shared.lang);
+  const output=localDetails ? terminalReport(report,shared,{top}) :
+    format==='json' ? JSON.stringify(shared,null,2) : format==='github' ? annotations(shared,{top}) : markdown(shared,{top});
   if(output)console.log(output);
   if((failOn==='findings'&&shared.findings.length)||(failOn==='new'&&shared.summary.new))process.exitCode=1;
 }

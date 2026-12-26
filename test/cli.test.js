@@ -4,7 +4,7 @@ import {spawnSync} from 'node:child_process';
 import {mkdtemp,writeFile,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {annotations} from '../src/engine.js';
+import {annotations,markdown} from '../src/engine.js';
 const cli=(...args)=>spawnSync(process.execPath,['bin/cifuse.js',...args],{encoding:'utf8'});
 test('local TTY distinguishes TS2322 messages at one position while exports stay private',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'cifuse-local-'));
@@ -217,4 +217,81 @@ test('a local file named scan remains usable alongside piped stdin', async t=>{
   const report=JSON.parse(result.stdout);
   assert.equal(report.summary.files,2);
   assert.deepEqual(report.findings.map(f=>f.locations[0].file),['scan','stdin']);
+});
+
+test('--top caps grouped output by highest impact across Markdown, local text and GitHub annotations',()=>{
+  // Order puts the smallest group first to verify ranking by occurrence count.
+  const input=[
+    'ENOSPC',
+    'TimeoutError: slow call',
+    'TimeoutError: slow call',
+    'src/a.ts(1,1): error TS2322: bad',
+    'src/a.ts(1,1): error TS2322: bad',
+    'src/a.ts(1,1): error TS2322: bad',
+    'src/a.ts(1,1): error TS2322: bad',
+    'Error: connect ECONNREFUSED host',
+    'Error: connect ECONNREFUSED host',
+    'Error: connect ECONNREFUSED host'
+  ].join('\n');
+  const run=(...args)=>spawnSync(process.execPath,['bin/cifuse.js','-',...args],{input,encoding:'utf8'});
+
+  const headings=text=>text.match(/^## .+ \(\d+\)$/gm);
+  const top1=run('--top','1');
+  assert.equal(top1.status,0,top1.stderr);
+  assert.match(top1.stdout,/4 groups · 4 signatures · 10 signals/);
+  assert.deepEqual(headings(top1.stdout),['## TS2322 · Static type or compiler diagnostic (4)']);
+  assert.match(top1.stdout,/\+3 more groups hidden$/m);
+
+  const top3=run('--top','3','--format','markdown');
+  assert.equal(top3.status,0,top3.stderr);
+  assert.deepEqual(headings(top3.stdout),[
+    '## TS2322 · Static type or compiler diagnostic (4)',
+    '## ECONNREFUSED · Network or name resolution failure (3)',
+    '## Operation timed out (2)'
+  ]);
+  assert.match(top3.stdout,/\+1 more group hidden$/m);
+
+  const top3Pt=run('--top','3','--lang','pt-BR');
+  assert.equal(top3Pt.status,0,top3Pt.stderr);
+  assert.match(top3Pt.stdout,/\+1 grupo oculto$/m);
+
+  const top1Pt=run('--top','1','--lang','pt-BR');
+  assert.equal(top1Pt.status,0,top1Pt.stderr);
+  assert.match(top1Pt.stdout,/\+3 grupos ocultos$/m);
+
+  const top99=run('--top','99');
+  assert.equal(top99.status,0,top99.stderr);
+  assert.equal(headings(top99.stdout)?.length,4);
+  assert.doesNotMatch(top99.stdout,/more groups? hidden/);
+
+  const env={...process.env};
+  delete env.CI;
+  delete env.GITHUB_ACTIONS;
+  const local=spawnSync(process.execPath,[
+    '--import','data:text/javascript,'+encodeURIComponent("Object.defineProperty(process.stdout,'isTTY',{value:true})"),
+    'bin/cifuse.js','-','--local-details','--top','1'
+  ],{input,env,encoding:'utf8'});
+  assert.equal(local.status,0,local.stderr);
+  assert.deepEqual(headings(local.stdout),['## TS2322 · Static type or compiler diagnostic (4)']);
+  assert.match(local.stdout,/\+3 more groups hidden$/m);
+
+  const gh=run('--top','1','--format','github');
+  assert.equal(gh.status,0,gh.stderr);
+  const rows=gh.stdout.trimEnd().split('\n');
+  assert.equal(rows.length,2);
+  assert.match(rows[0],/^::error title=TS2322 · /);
+  assert.equal(rows[1],'::notice title=CIFuse::+3 more groups hidden');
+
+  const json=run('--top','1','--format','json');
+  assert.equal(json.status,0,json.stderr);
+  assert.equal(JSON.parse(json.stdout).errorGroups.length,4);
+
+  for(const bad of [['--top'],['--top','0'],['--top','-1'],['--top','1.5'],['--top','abc'],['--top','1e2'],['--top','+1'],['--top','9007199254740993']]){
+    const result=cli('--demo',...bad);
+    assert.equal(result.status,2);
+    assert.equal(result.stdout,'');
+    assert.match(result.stderr,/Missing option value|--top must be a positive integer/);
+  }
+  assert.throws(()=>markdown({lang:'en',summary:{groups:0,signals:0,lines:0},findings:[],errorGroups:[]},{top:0}),RangeError);
+  assert.throws(()=>annotations({lang:'en',findings:[],errorGroups:[]},{top:1.5}),RangeError);
 });

@@ -170,8 +170,8 @@ function reportedFile(line, nextLine, rule) {
     return span ? sourceLocations(span[1], options)[0]?.path : undefined;
   }
   if (rule === 'test-failure') {
-    const testFile = /^FAIL(?:ED)?\s+([\w@.\/\\-]+\.[A-Za-z][\w]*)(?=\s|$)/i.exec(line)?.[1];
-    return testFile?.replaceAll('\\', '/').replace(/^\.\//, '');
+    const testFile = /^FAIL(?:ED)?\s+([\w@.\/\-]+\.[A-Za-z][\w]*)(?=\s|$)/i.exec(line)?.[1];
+    return testFile ? clean(testFile) : undefined;
   }
 }
 

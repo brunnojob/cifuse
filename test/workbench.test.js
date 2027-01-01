@@ -1220,3 +1220,16 @@ test('workbench copies a Markdown summary to the clipboard with localized feedba
   assert.equal(denied.doc.activeElement, dbtn);
   assert.match(denied.elements.get('export-status').textContent, /could not copy the summary/i);
 });
+
+test('workbench stylesheet provides @media print rules for clean PDF exports', async () => {
+  const css = await readFile('site/style.css', 'utf8');
+  const printStart = css.indexOf('@media print{');
+  assert.notEqual(printStart, -1, 'expected @media print block in site/style.css');
+  const printBlock = css.slice(printStart);
+  assert.match(printBlock, /background:#fff/);
+  assert.match(printBlock, /color:#111/);
+  assert.match(printBlock, /\.input-panel/);
+  assert.match(printBlock, /\.exports/);
+  assert.match(printBlock, /display:none!important/);
+  assert.match(printBlock, /break-inside:avoid/);
+});

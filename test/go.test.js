@@ -76,6 +76,20 @@ test('go test -v does not turn assertion-like messages into extra failures', () 
   assert.equal(scan(passed.join('\n')).findings.length, 0);
 });
 
+test('a verbose Go result from another job or step cannot hide failure evidence', () => {
+  const message = 'one_test.go:4: Expected: 1 Received: 2';
+  const rows = ['=== RUN   TestOne', message, '--- PASS: TestOne (0.00s)'];
+  const log = prefixes => rows.map((line, i) =>
+    prefixes[i] + '\t2026-10-01T10:00:00.0000000Z ' + line).join('\n');
+  const a = 'linux\tTest';
+  for (const b of ['windows\tTest', 'linux\tRetry']) {
+    for (const prefixes of [[a, a, b], [a, b, b]]) {
+      assert.deepEqual(evidence(scan(log(prefixes)), 'test-failure'), [message]);
+    }
+  }
+  assert.equal(scan(log([a, a, a])).findings.length, 0);
+});
+
 test('a verbose Go message stays visible without the matching result', () => {
   const message = 'one_test.go:4: Expected: 1 Received: 2';
   for (const end of ['', '--- PASS: TestOther (0.00s)', '--- PASS: TestOne',

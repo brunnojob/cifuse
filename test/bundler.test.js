@@ -193,3 +193,38 @@ test('long lines without a match stay fast', () => {
     '[plugin a] ' + long('.a:1:1'), 'Error: x', '[A] ' + long('x '), '╭─[ ' + long(':1:1 ] '), long('> 1 '), '[vite]: Rollup failed to resolve import ' + long('" from "')]);
   assert.ok(performance.now() - started < 2000);
 });
+
+test('keeps the failed route and cause from framework build logs', () => {
+  const cases = [
+    ['Error occurred prerendering page "/cart". Read more: https://nextjs.org/docs/messages/prerender-error\nReferenceError: window is not defined',
+      '/cart ReferenceError: window is not defined'],
+    ['> Build error occurred\nError: Failed to collect page data for /news/[slug]', 'Error: Failed to collect page data for /news/[slug]'],
+    ['[nitro] [error] Error while prerendering /about: missing title', 'Error while prerendering /about: missing title'],
+    ['Error: 500 /posts (linked from /index)', 'Error: 500 /posts (linked from /index)'],
+    ['Error: Hydration failed because the server rendered HTML did not match the client.',
+      'Error: Hydration failed because the server rendered HTML did not match the client.']
+  ];
+  for (const [log, evidence] of cases) assert.deepEqual(rows(scan(log)), [['ssr-build-error', evidence, 1]]);
+});
+
+test('reads each Next.js export failure and stops at the next build step', () => {
+  assert.deepEqual(rows(scan(['> Export encountered errors on following paths:', '  /cart/page: /cart', '  /shop', 'Done', '/ignored'])), [
+    ['ssr-build-error', '/cart/page: /cart', 1],
+    ['ssr-build-error', '/shop', 1]
+  ]);
+});
+
+test('ignores build advice, successful prerenders and unrelated HTTP traffic', () => {
+  const log = ['See Build error occurred for help', '[nitro] Prerendered /ok', 'GET /shop 500', 'Error: 500 /api'];
+  assert.deepEqual(rows(scan(log)).filter(([rule]) => rule === 'ssr-build-error'), []);
+});
+
+test('never attaches an exception or exported route from another job', () => {
+  const report = scan([
+    ['a', 'Error occurred prerendering page "/cart".'], ['b', 'ReferenceError: window is not defined'],
+    ['a', '> Export encountered errors on following paths:'], ['b', '/orders']
+  ].map(([job, text]) => `${job}\tstep\t2026-12-28T00:00:00.0000000Z ${text}`));
+  assert.deepEqual(rows(report).filter(([rule]) => rule === 'ssr-build-error'), [
+    ['ssr-build-error', 'Error occurred prerendering page /cart', 1]
+  ]);
+});

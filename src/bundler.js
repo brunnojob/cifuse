@@ -66,6 +66,13 @@ export function bundlerReader(all, {clean, stream, classify, signatureFor, rules
 
   const repeat = (finding, indexes) => { for (const i of indexes) results.set(i, {duplicateOf: finding}); };
 
+  const ssrRule = rules.find(rule => rule.id === 'ssr-build-error');
+  const ssr = (index, evidence) => {
+    const finding = {rule: ssrRule, code: null, evidence, signature: signatureFor(ssrRule.id, evidence)};
+    results.set(index, finding);
+    return finding;
+  };
+
   const record = (index, message, [file, line, column] = []) => {
     const path = file && normalize(file);
     const target = unresolved.exec(message);
@@ -157,6 +164,31 @@ export function bundlerReader(all, {clean, stream, classify, signatureFor, rules
     }
     if (results.has(i)) continue;
     const line = lineAt(i);
+
+    // Next.js prints the route and exception separately. Routes are not source files.
+    const page = /^Error occurred prerendering page "([^"]+)"(?:\. |\.?$)/.exec(line);
+    if (page || /^(?:> )?Build error occurred$/.test(line)) {
+      const [cause] = following(i, 1);
+      if (cause && /^(?:[\w.]*Error|Error \[[\w.]+\]): \S/.test(cause.text)) {
+        const finding = ssr(i, page ? page[1] + ' ' + cause.text : cause.text);
+        repeat(finding, [cause.index]);
+      } else if (page) ssr(i, 'Error occurred prerendering page ' + page[1]);
+      continue;
+    }
+    if (/^(?:> )?Export encountered errors on following paths:$/.test(line)) {
+      for (let j = i + 1; j < all.length && stream(all[j]) === currentStream; j++) {
+        const route = lineAt(j);
+        if (!/^\/\S*(?:: \/\S*)?$/.test(route)) break;
+        ssr(j, route);
+      }
+      continue;
+    }
+    const nitro = /^(?:\[(?:nitro|nuxt|error|ERROR)\] )+(Error while prerendering \/.+)$/.exec(line);
+    if (nitro || /^Error: [45]\d\d \/\S* \(linked from \/.+\)$/.test(line) ||
+        /^(?:Error: )?Hydration failed because the (?:server rendered HTML|initial UI)\b/.test(line)) {
+      ssr(i, nitro ? nitro[1] : line);
+      continue;
+    }
 
     if (failureStart.test(line)) wrappers = [];
     if (failureStart.test(line) || failureList.test(line)) {

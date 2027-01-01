@@ -39,6 +39,26 @@ test('reads Clang, Windows paths, GitHub columns and the ##[error] prefix', () =
   assert.deepEqual(report.errorGroups[0].files.map(file => file.path), ['src/a.cc', 'C:/repo/src/b.cpp', 'src/c.c']);
 });
 
+test('keeps spaces in compiler paths with an explicit root or ./ prefix', () => {
+  const report = scan([
+    '/tmp/Build Files/a.cpp:1:2: error: #error invalid total',
+    '##[error]C:\\Build Files\\b.cpp:4: error: #error invalid total',
+    './source files/c.cc:9:5: error: #error invalid total'
+  ].join('\n'));
+  assert.deepEqual(cpp(report).map(({evidence, count}) => [evidence, count]), [
+    ['/tmp/Build Files/a.cpp:1:2 #error invalid total', 3]
+  ]);
+  assert.deepEqual(report.errorGroups[0].files.map(file => file.path), [
+    '/tmp/Build Files/a.cpp', 'C:/Build Files/b.cpp', 'source files/c.cc'
+  ]);
+  for (const line of [
+    'The compiler printed src/a.cpp:1:2: error: invalid total',
+    '// Example src/a.cpp:1:2: error: invalid total',
+    '/tmp/Build Files/a.cpp:1:2: warning: invalid total',
+    '/tmp/Build Files/main.rs:1:2: error: invalid total'
+  ]) assert.equal(cpp(scan(line)).length, 0, line);
+});
+
 test('reads linker errors from GNU ld, gold, LLD and Apple ld', () => {
   for (const line of [
     '/usr/bin/x86_64-linux-gnu-ld: a.o:a.c:(.text+0x5): undefined reference to `run\'',

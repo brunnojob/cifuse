@@ -1,6 +1,9 @@
 const annotation = /^##\[error\]\s*/;
-const source = String.raw`(?:[A-Za-z]:)?[^\s:]+\.(?:c|cc|cpp|cxx|cu|m|mm|h|hh|hpp|hxx|inl|ipp|tpp)`;
-const compilerError = new RegExp(String.raw`^(${source}):(\d+)(?::(\d+))?: (?:fatal )?error: (\S.*)$`, 'i');
+const extension = String.raw`\.(?:c|cc|cpp|cxx|cu|m|mm|h|hh|hpp|hxx|inl|ipp|tpp)`;
+const source = String.raw`(?:[A-Za-z]:)?[^\s:]+${extension}`;
+// Only allow spaces after an explicit path prefix, not arbitrary prose before a file name.
+const rootedSource = String.raw`(?:[A-Za-z]:|\.)?[\\/][^\s:\\/][^:\r\n]*${extension}`;
+const compilerError = new RegExp(String.raw`^(${source}|${rootedSource}):(\d+)(?::(\d+))?: (?:fatal )?error: (\S.*)$`, 'i');
 // The program name can have a folder and a target prefix, such as /usr/bin/x86_64-linux-gnu-ld.
 const linker = /^(?:(?:[A-Za-z]:)?[^\s:]*[\\/])?(?:[\w.]+-)*(?:ld|ld64|lld|lld-link|gold)(?:\.\w+)*: /;
 // The place is an object, a source file, or both: "cart.o:cart.cpp:(.text+0x5): ".

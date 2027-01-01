@@ -190,6 +190,24 @@ export const rules = [
       'Execute go mod tidy e go mod verify localmente e compare go.sum com um checkout limpo. Se um proxy retornou outro conteúdo, limpe o cache com go clean -modcache e baixe o módulo novamente.'
     ]
   },
+  {
+    id:'formatting-mismatch',
+    match:/Code style issues found in|Forgot to run Prettier/i,
+    title:['Code formatting check failed','Falha na verificação de formatação'],
+    hint:[
+      'Run the formatter (for example, Prettier with --write) locally, review the diff, and commit the formatted files.',
+      'Execute o formatador (por exemplo, Prettier com --write) localmente, revise o diff e faça o commit dos arquivos formatados.'
+    ]
+  },
+  {
+    id:'lint-config-error',
+    match:/ESLint couldn't find|No configuration provided for|Could not find a configuration file for Stylelint/i,
+    title:['Linter configuration error','Erro de configuração do linter'],
+    hint:[
+      'Ensure the ESLint or Stylelint configuration file exists at the expected path and that all referenced plugins or shareable configs are installed.',
+      'Garanta que o arquivo de configuração do ESLint ou Stylelint exista no caminho esperado e que todos os plugins ou configurações compartilhadas estejam instalados.'
+    ]
+  },
   // Never matches a line by itself: lint.js reads these reports, which span several lines.
   {id:'lint-error', match:/(?!)/, title:['Lint rule violated','Regra de lint violada'], hint:['Open the listed files and fix the code, or run the linter locally with its fix option and review the diff. Change the rule configuration only if the team agrees that the rule does not apply.','Abra os arquivos listados e corrija o código, ou execute o linter localmente com a opção de correção e revise o diff. Altere a configuração da regra somente se a equipe concordar que ela não se aplica.']},
   {id:'generic-error', match:/(?:^|\s)(?:error|fatal):|##\[error\]|Process completed with exit code [1-9]/i, title:['Unclassified failure signal','Sinal de falha não classificado'], hint:['Inspect the surrounding log. This fallback preserves evidence but cannot identify the underlying cause.','Inspecione o contexto do log. Esta regra preserva a evidência, mas não identifica a causa.']}

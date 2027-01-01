@@ -250,6 +250,7 @@ samples["formatting-mismatch"]="[warn] Code style issues found in 2 files. Forgo
 samples["lint-config-error"]="Error: No configuration provided for /work/shop/src/app.css";
 samples['nix-error']="error: builder for '/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-app.drv' failed with exit code 1;";
 samples['database-migration']='ERROR:  relation "users" does not exist';
+samples['bazel-failure']='Target //app:cart failed to build';
 for(const rule of rules)test(`recognizes ${rule.id}`,()=>assert.equal(scan(samples[rule.id]).findings[0].rule,rule.id));
 const pythonTraceback=`Traceback (most recent call last):
   File "app/main.py", line 3, in <module>

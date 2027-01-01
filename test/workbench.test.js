@@ -54,7 +54,7 @@ async function loadWorkbench(options = {}) {
   const html = await readFile('site/index.html', 'utf8');
   const ids = [
     'language', 'log', 'files', 'log-drop-zone', 'baseline', 'baseline-log', 'baseline-drop-zone', 'baseline-files', 'clear-baseline', 'code-files',
-    'code-count', 'analyze', 'state', 'results', 'json', 'markdown', 'copy-summary', 'share', 'clear',
+    'code-count', 'analyze', 'state', 'results', 'json', 'markdown', 'html', 'copy-summary', 'share', 'clear',
     'sample', 'copy-command', 'export-status', 'sample-node', 'sample-npm', 'sample-typescript', 'sample-go', 'sample-pytest', 'sample-rust', 'sample-docker',
   ];
   const elements = new Map();
@@ -62,6 +62,9 @@ async function loadWorkbench(options = {}) {
   const dropHint = dropHintMatch ? createElement('span', '', {'data-i18n':'dropLogs'}) : null;
   if(dropHint)dropHint.innerHTML=dropHintMatch[1];
   const shareLabelMatch = html.match(/<button id="share" data-i18n="share">([^<]*)<\/button>/);
+  const htmlLabelMatch = html.match(/<button id="html" data-i18n="exportHtml">([^<]*)<\/button>/);
+  const htmlEl = htmlLabelMatch ? createElement('button', 'html', {'data-i18n':'exportHtml'}) : null;
+  if(htmlEl)htmlEl.innerHTML=htmlLabelMatch[1];
   const copyLabelMatch = html.match(/<button id="copy-summary" data-i18n="copySummary">([^<]*)<\/button>/);
   const copyEl = copyLabelMatch ? createElement('button', '', {'data-i18n':'copySummary'}) : null;
   if(copyEl)copyEl.innerHTML=copyLabelMatch[1];
@@ -86,7 +89,7 @@ async function loadWorkbench(options = {}) {
     querySelectorAll(selector) {
       if (selector !== '[data-i18n]') return [];
       const shareEl = elements.get('share');
-      return [dropHint, presetLabel, copyEl, shareEl].filter(Boolean);
+      return [dropHint, presetLabel, htmlEl, copyEl, shareEl].filter(Boolean);
     },
     createElement(tag) {
       const el = createElement(tag);
@@ -99,10 +102,12 @@ async function loadWorkbench(options = {}) {
     if ((id === 'export-status' || id.startsWith('sample-')) && !html.includes('id="'+id+'"')) continue;
     const el = createElement(id === 'log' ? 'textarea' : 'div', id);
     if (id === 'share' && shareLabelMatch) { el.dataset.i18n='share'; el.innerHTML=shareLabelMatch[1]; }
+    if (id === 'html' && htmlLabelMatch) { el.dataset.i18n='exportHtml'; el.innerHTML=htmlLabelMatch[1]; htmlEl.ownerDocument=doc; }
     if (id === 'copy-summary' && copyLabelMatch) { el.dataset.i18n='copySummary'; el.innerHTML=copyLabelMatch[1]; copyEl.ownerDocument=doc; }
     el.ownerDocument = doc;
     elements.set(id, el);
   }
+  if(htmlEl && elements.has('html')) elements.set('html', htmlEl);
   if(copyEl && elements.has('copy-summary')) elements.set('copy-summary', copyEl);
   const exportsEl = createElement('div', '', {class: 'exports', ...(html.includes('class="exports" hidden') ? {hidden: ''} : {})});
   exportsEl.ownerDocument = doc;
@@ -1219,4 +1224,80 @@ test('workbench copies a Markdown summary to the clipboard with localized feedba
   await dbtn.onclick({currentTarget: dbtn});
   assert.equal(denied.doc.activeElement, dbtn);
   assert.match(denied.elements.get('export-status').textContent, /could not copy the summary/i);
+});
+
+test('workbench exports a standalone escaped offline HTML report in EN and PT-BR', async t => {
+  const wb = await loadWorkbench();
+  t.after(() => wb.cleanup());
+
+  assert.match(wb.html, /<button id="html" data-i18n="exportHtml">Export HTML<\/button>/);
+  const htmlBtn = wb.elements.get('html');
+  const langBtn = wb.elements.get('language');
+  const statusEl = wb.elements.get('export-status');
+  const resultsEl = wb.elements.get('results');
+
+  // Empty session: localized feedback, focus preserved, no download.
+  htmlBtn.focus();
+  htmlBtn.onclick({currentTarget: htmlBtn});
+  assert.equal(wb.downloads.length, 0);
+  assert.equal(wb.doc.activeElement, htmlBtn);
+  assert.match(statusEl.textContent, /no report/i);
+
+  langBtn.onclick();
+  assert.equal(htmlBtn.innerHTML, 'Exportar HTML');
+  assert.match(statusEl.textContent, /nenhum relatório/i);
+
+  // Switch back to EN, load a file with HTML-injection payloads and secrets, plus a baseline log.
+  langBtn.onclick();
+  assert.equal(htmlBtn.innerHTML, 'Export HTML');
+  wb.elements.get('baseline-log').value = 'ENOSPC';
+  wb.elements.get('baseline-log').oninput();
+  const picker = wb.elements.get('files');
+  picker.files = [logFile('ci-<script>alert(1)</script>.log', [
+    'src/api.ts(12,7): error TS2322: <img src=x onerror=alert(1)> TOKEN=topSecretValue',
+    'private-neighbor-line <svg/onload=alert(2)>',
+  ].join('\n'))];
+  await picker.onchange();
+  await wb.elements.get('analyze').onclick();
+  const snapshot = resultsEl.children.slice();
+
+  htmlBtn.onclick({currentTarget: htmlBtn});
+  assert.equal(wb.downloads.length, 1);
+  assert.equal(wb.downloads[0].download, 'cifuse-report.html');
+  assert.equal(wb.blobs[0].type, 'text/html;charset=utf-8');
+  assert.equal(wb.doc.activeElement, htmlBtn);
+  assert.match(statusEl.textContent, /HTML.*cifuse-report\.html/i);
+  assert.deepEqual(resultsEl.children, snapshot);
+
+  const enHtml = wb.blobs[0].parts[0];
+  assert.ok(enHtml.startsWith('<!doctype html>\n<html lang="en">'));
+  assert.match(enHtml, /script-src 'none'/);
+  assert.doesNotMatch(enHtml, /<script|<img|<svg|onerror=|onload=|https?:\/\/|topSecretValue|private-neighbor-line/);
+  assert.match(enHtml, /ci-&lt;script&gt;alert\(1\)&lt;\/script&gt;\.log/);
+  assert.match(enHtml, /Signature comparison/);
+  assert.match(enHtml, /TS2322/);
+
+  // Switching language blocks stale download until localized re-analysis finishes, then exports PT-BR HTML.
+  const localized = langBtn.onclick();
+  htmlBtn.onclick({currentTarget: htmlBtn});
+  assert.equal(wb.downloads.length, 1);
+  await localized;
+  htmlBtn.onclick({currentTarget: htmlBtn});
+  assert.equal(wb.downloads.length, 2);
+  assert.equal(wb.downloads[1].download, 'cifuse-report.html');
+  assert.match(statusEl.textContent, /download.*HTML.*cifuse-report\.html/i);
+  const ptHtml = wb.blobs[1].parts[0];
+  assert.ok(ptHtml.startsWith('<!doctype html>\n<html lang="pt-BR">'));
+  assert.match(ptHtml, /Comparação de assinaturas/);
+
+  // Restored share-link reports can also be exported as standalone HTML.
+  const {analyze, exportReport} = await import('../src/engine.js');
+  const shared = await exportReport(analyze([{name: 'shared.log', text: 'npm error code ERESOLVE'}]));
+  const hash = await compressShareHash(shared);
+  const restored = await loadWorkbench({location: {origin: 'https://example.test', pathname: '/', search: '', hash}});
+  t.after(() => restored.cleanup());
+  restored.elements.get('html').onclick();
+  assert.equal(restored.downloads.length, 1);
+  assert.equal(restored.downloads[0].download, 'cifuse-report.html');
+  assert.match(restored.blobs.at(-1).parts[0], /ERESOLVE/);
 });

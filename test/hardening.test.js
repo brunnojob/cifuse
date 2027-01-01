@@ -4,7 +4,7 @@ import {spawnSync} from 'node:child_process';
 import {mkdtemp,readFile,rm,symlink,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {analyze,exportReport,markdown,parseBaseline,MAX_BYTES} from '../src/engine.js';
+import {analyze,exportReport,markdown,htmlReport,parseBaseline,MAX_BYTES} from '../src/engine.js';
 import {enrich} from '../src/context.js';
 import {validateCommand} from '../src/repair.js';
 import {runLogs} from '../src/github.js';
@@ -47,8 +47,9 @@ test('v1 exports retain comparable signatures and remove log and source text',as
     assert.equal(next.summary.resolved,0);
     assert.equal(next.findings[0].status,'existing');
   }
-  assert.doesNotMatch(JSON.stringify(report)+markdown(report),/private-sentinel|hiddenSource|sensitive:1/);
+  assert.doesNotMatch(JSON.stringify(report)+markdown(report)+htmlReport(report),/private-sentinel|hiddenSource|sensitive:1/);
   assert.doesNotMatch(markdown(report),/<script>|\[x\]|```/);
+  assert.doesNotMatch(htmlReport(report),/<script|<a\b|href=|https?:\/\//i);
   assert.match(report.findings[0].signature,/^sha256:[a-f0-9]{64}$/);
 });
 

@@ -132,6 +132,8 @@ A interface começa em inglês e permite alternar para PT-BR. Idioma e dados fic
 
 Na bancada, abra **Comparar com uma execução anterior** para colar ou soltar um log de referência, ou escolha um relatório JSON anterior. O relatório lista cada assinatura de falha com as ocorrências nas duas execuções e a marca como nova, corrigida ou inalterada. Os números são os mesmos de `--baseline` na CLI, e os dois logs ficam no navegador.
 
+Na bancada, **Exportar HTML** salva um único arquivo `cifuse-report.html` autocontido com estilos embutidos, Content-Security-Policy estrita (`script-src 'none'`), saída escapada e zero recursos externos, pronto para anexar offline a tickets ou postmortems.
+
 Na bancada, **Copiar link** coloca o relatório sanitizado no fragmento da URL sem enviá-lo. Revise os caminhos de arquivos e outros metadados antes de compartilhar o link. Relatórios acima de 256 KiB antes da compressão ou links com fragmentos de mais de 8.192 caracteres podem ser baixados em JSON ou Markdown.
 
 ## Instalação pelo Marketplace

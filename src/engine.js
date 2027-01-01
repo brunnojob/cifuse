@@ -22,6 +22,7 @@ import {zigNimReader} from './zig-nim.js';
 import {dartReader} from './dart.js';
 import {workflowReader} from './workflow.js';
 import {ansibleReader} from './ansible.js';
+import {renderHtmlReport} from './html.js';
 export const MAX_BYTES = 5 * 1024 * 1024;
 const bytes = value => new TextEncoder().encode(value).length;
 // Colours and cursor moves, then links and window titles with their text, then short
@@ -535,6 +536,10 @@ function appendEvidence(rows, finding, locations, pt, sourcePath, details, color
 
 export function markdown(report, options) {
   return renderReport(report, false, options);
+}
+
+export function htmlReport(report, options) {
+  return renderHtmlReport(report, {...options, redact});
 }
 
 function limitGroups(errorGroups, top) {

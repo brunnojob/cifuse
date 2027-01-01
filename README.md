@@ -107,6 +107,8 @@ CIFuse retains matches to older baseline signatures for the same wrapped log lin
 
 In the Workbench, open **Compare with a previous run** to paste or drop a baseline log, or choose an earlier JSON report. The report then lists each failure signature with its occurrences in both runs and marks it as new, fixed or unchanged. The counts are the same as with `--baseline` in the CLI, and both logs stay in the browser.
 
+In the Workbench, **Export HTML** saves a single self-contained `cifuse-report.html` snapshot with embedded styles, strict Content-Security-Policy (`script-src 'none'`), escaped output and zero external assets, ready to attach to tickets or postmortems offline.
+
 In the Workbench, **Copy share link** puts the sanitized report in the URL fragment without uploading it. Review file paths and other metadata before sharing the link. Reports larger than 256 KiB before compression or links longer than 8,192 fragment characters can be shared as a JSON or Markdown download.
 
 ## What it actually does

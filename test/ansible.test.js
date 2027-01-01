@@ -176,3 +176,11 @@ test('preserves generic-error alias when Ansible replaces a previous broad match
   assert.equal(after.summary.new, 0);
   assert.equal(after.summary.resolved, 0);
 });
+
+test('keeps independent errors after a redaction-clipped payload', () => {
+  const report = scan([
+    'fatal: [web1]: FAILED! => {"stderr":"Authorization: Bearer dummy"}',
+    'Error: independent downstream failure'
+  ].join('\n'));
+  assert.deepEqual(report.findings.map(f => f.rule), ['ansible-failure', 'generic-error']);
+});

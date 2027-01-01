@@ -67,8 +67,10 @@ function readPayload(start, rest, prefix, all, lineAt, stream) {
     // strips the closing brace of a single-line JSON payload).
     if (next === '...ignoring' || banner.test(next) || recapHeader.test(next) ||
         errorHeader.test(next) || taskStatus.test(next)) break;
-    end = j;
+    // A clipped object can be followed immediately by another tool's log.
+    if (next && !/^(?:["{}\[\],]|-?\d|true\b|false\b|null\b)/.test(next.trimStart())) break;
     if (size + next.length > maxPayloadBytes) break;
+    end = j;
     parts.push(next);
     size += next.length + 1;
     advanceJsonDepth(next, state);

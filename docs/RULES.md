@@ -14,6 +14,7 @@
 | nim-compilation | `src/cart.nim(12, 10) Error: …` |
 | workflow-error | `.github/workflows/ci.yml (Line: 7, Col: 14): Unrecognized named-value: 'secret'…` from GitHub Actions |
 | ansible-failure | `fatal: [web1]: FAILED! => {"msg": "…", "stderr": "…"}`, `UNREACHABLE!`, and `ERROR!` YAML or missing-module playbook errors |
+| database-migration | Postgres `ERROR: relation "…" does not exist` / `syntax error at or near` / constraint violations, MySQL `ERROR 1064 (42000): …`, Prisma `Error: P3009` / `P1001` / `P3018`, Flyway `Migration … failed` and `Validate failed:` |
 | e2e-failure | Numbered Playwright/Cypress assertion or timeout failure with its spec and test title |
 | bundler-error | esbuild `✘ [ERROR] Unexpected ";"` with its source position, webpack `Module parse failed: …` below `ERROR in ./src/a.js`, Vite `error during build:` with a source file |
 | test-failure | AssertionError, FAIL test/path |
@@ -149,3 +150,11 @@ The Python forms must start the log line after timestamp and whitespace cleanup.
 - Repeated failures across hosts or loop items in the same task share one signature (host names in the message and task line numbers are normalized out), so multi-host failures collapse into a single finding with their full count. Tasks followed by `...ignoring` are skipped, and `"All items completed"` summaries plus `PLAY RECAP` rows for already-reported hosts are not counted twice.
 - Playbook `ERROR!` diagnostics (YAML syntax errors with their detail line, missing collections/roles/playbooks, and other Ansible errors accompanied by `The error appears to be in '…': line L, column C`) use `ansible-failure` with line-independent baseline signatures. Non-Ansible `fatal:`, `failed:`, and bare `ERROR!` lines are left alone.
 - Failures inside `block`/`rescue` without `...ignoring` are still reported because rescue happens later in the play. Non-default callbacks (for example `json` or `minimal`) are not read by this rule.
+
+## SQL and database migration coverage
+
+- **PostgreSQL**: `ERROR:` / `FATAL:` diagnostics (including `psql:file.sql:line:`, `pg_restore`, optional SQLSTATE codes, and `psycopg` / `asyncpg` / `PostgresError` lines) for missing relations/columns/databases/schemas, SQL syntax errors (`syntax error at or near` / `end of input`), unique/foreign-key/not-null/check constraint violations, existing objects, deadlocks and auth failures use `database-migration` with SQL file paths preserved when reported.
+- **MySQL / MariaDB**: `ERROR <4-digit> (<SQLSTATE>): …` CLI errors (with `in file: '…'` path extraction when present) and symbolic driver codes (`ER_NO_SUCH_TABLE`, `ER_DUP_ENTRY`, `ER_PARSE_ERROR`, etc.) group by MySQL code (`MySQL 1064`, `ER_NO_SUCH_TABLE`).
+- **Prisma**: `Error: P3009`, `P1001`, `P3018`, `P3006`, `P2002` and `PrismaClient*Error` blocks group by Prisma code, folding multi-line migration names and inner `Database error:` lines into one finding without double-counting and normalizing timestamps for stable baselines.
+- **Flyway**: `Migration … failed` and `Validate failed:` blocks (CLI and Maven/Gradle `org.flywaydb.*` exceptions) group by SQL State when present, extract migration script paths from `Location : …`, and deduplicate the nested `Message : ERROR: …` line.
+- Normal migration success logs and unrelated prose mentioning `relation`, `syntax error` or Prisma codes outside error headers are left untouched.

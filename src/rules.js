@@ -220,6 +220,16 @@ export const rules = [
       'Inspecione a derivação ou o atributo de flake Nix que falhou e o arquivo .nix indicado. Em divergência de hash, verifique a URL de origem e atualize o hash esperado; em falha de builder, execute nix log na derivação.'
     ]
   },
+  // Never matches a line by itself: sql.js reads Postgres, MySQL, Prisma and Flyway failures.
+  {
+    id:'database-migration',
+    match:/(?!)/,
+    title:['SQL / database migration failure','Falha de SQL ou migração de banco de dados'],
+    hint:[
+      'Inspect the failing SQL statement, error code and migration script. Verify schema state and database connectivity before rerunning migrations.',
+      'Inspecione a instrução SQL, o código de erro e o script de migração que falharam. Verifique o estado do schema e a conectividade com o banco antes de executar as migrações novamente.'
+    ]
+  },
   {id:'generic-error', match:/(?:^|\s)(?:error|fatal):|##\[error\]|Process completed with exit code [1-9]/i, title:['Unclassified failure signal','Sinal de falha não classificado'], hint:['Inspect the surrounding log. This fallback preserves evidence but cannot identify the underlying cause.','Inspecione o contexto do log. Esta regra preserva a evidência, mas não identifica a causa.']}
 ];
 
@@ -266,6 +276,32 @@ const specificHints = {
     [/\bERESOLVE\b|\bnpm\b/i, [
       'Compare the conflicting peer dependency ranges reported by npm, align compatible versions in package.json, and regenerate package-lock.json with npm install.',
       'Compare as faixas conflitantes de peer dependencies informadas pelo npm, alinhe versões compatíveis no package.json e regenere package-lock.json com npm install.'
+    ]]
+  ],
+  'database-migration': [
+    [/\bP3009\b|failed migrations in the target database/i, [
+      'A previous Prisma migration is recorded as failed. Inspect _prisma_migrations, fix the database state, then mark it with prisma migrate resolve (--rolled-back or --applied) before rerunning prisma migrate deploy.',
+      'Uma migração anterior do Prisma está marcada como falha. Inspecione _prisma_migrations, corrija o estado do banco e marque-a com prisma migrate resolve (--rolled-back ou --applied) antes de executar prisma migrate deploy novamente.'
+    ]],
+    [/\bP1001\b|Can't reach database server|Can't connect to .*MySQL server/i, [
+      'The database server could not be reached. Check service readiness, host/port, firewall rules and connection settings before rerunning migrations.',
+      'Não foi possível alcançar o servidor de banco de dados. Verifique se o serviço está pronto, o host/porta, regras de firewall e a string de conexão antes de tentar novamente.'
+    ]],
+    [/Validate failed:|checksum mismatch/i, [
+      'Flyway detected a migration validation or checksum mismatch. Compare the applied migration history with local migration scripts; avoid editing already-applied migrations without an explicit repair plan.',
+      'O Flyway detectou divergência na validação ou checksum de migrações. Compare o histórico aplicado no banco com os scripts locais; evite editar migrações já aplicadas sem um plano explícito de reparo.'
+    ]],
+    [/does not exist|doesn't exist|Unknown column|Unknown database|\bER_NO_SUCH_TABLE\b|\bER_BAD_FIELD_ERROR\b|\bER_BAD_DB_ERROR\b|\bP2021\b|\bP2022\b/i, [
+      'A referenced table, column or database is missing. Check migration ordering, target schema and whether prerequisite migrations ran on this database.',
+      'Uma tabela, coluna ou banco referenciado não existe. Verifique a ordem das migrações, o schema alvo e se as migrações anteriores foram aplicadas neste banco.'
+    ]],
+    [/violates (?:unique|foreign key|not-null|check) constraint|Duplicate entry|foreign key constraint fails|\bER_DUP_ENTRY\b|\bP2002\b|\bP2003\b/i, [
+      'The query or migration violated a database constraint. Inspect existing rows, seed data and foreign-key dependencies before reapplying.',
+      'A consulta ou migração violou uma restrição do banco de dados. Inspecione os registros existentes, dados de seed e dependências de chave estrangeira antes de reaplicar.'
+    ]],
+    [/syntax error at or near|syntax error at end of input|error in your SQL syntax|\bER_PARSE_ERROR\b/i, [
+      'Check the SQL syntax near the reported token or line and verify compatibility with the target database engine and version.',
+      'Verifique a sintaxe SQL perto do token ou linha informados e confirme a compatibilidade com o mecanismo e a versão do banco de dados.'
     ]]
   ]
 };

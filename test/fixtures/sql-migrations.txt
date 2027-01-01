@@ -1,0 +1,40 @@
+Running database migrations (illustrative sanitized fixture)
+psql:db/migrations/001_orders.sql:14: ERROR:  relation "customers" does not exist
+psql:db/migrations/001_orders.sql:29: ERROR:  relation "customers" does not exist
+ERROR:  syntax error at or near "ALTER"
+LINE 3: ALTER TABL orders ADD COLUMN total integer;
+ERROR:  duplicate key value violates unique constraint "users_email_key"
+DETAIL:  Key (email)=(demo-user) already exists.
+ERROR 1064 (42000) at line 12: You have an error in your SQL syntax; check the manual near 'FORM orders' at line 12
+ERROR 1146 (42S02) at line 5 in file: 'migrations/002_billing.sql': Table 'app.invoices' doesn't exist
+Prisma schema loaded from prisma/schema.prisma
+Error: P3009
+
+migrate found failed migrations in the target database, new migrations will not be applied. Read more about how to resolve migration issues in a production database: https://pris.ly/d/migrate-resolve
+The `20260115120000_add_billing_index` migration started at 2026-01-15 12:00:01.123 UTC failed
+Error: P1001: Can't reach database server at `db.internal:5432`
+
+Please make sure your database server is running at `db.internal:5432`.
+Error: P3018
+
+A migration failed to apply. New migrations cannot be applied before the error is recovered from. Read more about how to resolve migration issues in a production database: https://pris.ly/d/migrate-resolve
+
+Migration name: 20260120093000_add_orders_fk
+
+Database error code: 42P01
+
+Database error:
+ERROR: relation "customers" does not exist
+
+DbError { severity: "ERROR", parsed_severity: Some("ERROR"), code: SqlState(E42P01), message: "relation \"customers\" does not exist" }
+ERROR: Migration V20260115__add_orders_table.sql failed
+------------------------------------------------------
+SQL State  : 42P01
+Error Code : 0
+Message    : ERROR: relation "customers" does not exist
+Location   : db/migration/V20260115__add_orders_table.sql (/workspace/db/migration/V20260115__add_orders_table.sql)
+Line       : 14
+Statement  : ALTER TABLE orders ADD CONSTRAINT fk_customer FOREIGN KEY (customer_id) REFERENCES customers(id)
+ERROR: Validate failed: Migration checksum mismatch for migration version 20260110
+-> Applied to database : 123456789
+-> Resolved locally    : -987654321

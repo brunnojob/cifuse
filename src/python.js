@@ -2,7 +2,7 @@
 // finding with the file and line of its last frame.
 const tracebackStart = /^Traceback \(most recent call last\):$/;
 const frameLine = /^\s*File "([^"]+)", line (\d+)(?:, in \S+)?$/;
-const exceptionLine = /^(?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*(?:Error|Exception|Exit|Interrupt|Warning)(?::\s*.*)?$/;
+const exceptionLine = /^(?:[A-Za-z_]\w*\.)*(Exception|[A-Za-z_]\w*(?:Error|Exception|Exit|Interrupt|Warning))(?::\s*.*)?$/;
 // pytest.js already reads logs that have its sections; leave those untouched.
 const pytestSections = / FAILURES | ERRORS |short test summary info/;
 
@@ -27,10 +27,11 @@ export function pythonReader(all, {clean, classify, signatureFor, rules}) {
     }
     if (!block) continue;
     block.lines.push(i);
-    if (!line || !exceptionLine.test(line)) continue;
+    const match = exceptionLine.exec(line);
+    if (!match) continue;
     const {rule, code} = classify(line);
     const chosen = rule && rule.id !== 'generic-error' ? rule : fallback;
-    const exceptionName = /^(?:[A-Za-z_]\w*\.)*([A-Za-z_]\w*(?:Error|Exception|Exit|Interrupt|Warning))\b/.exec(line)?.[1];
+    const exceptionName = match[1];
     const place = block.frames.at(-1);
     const detail = line.slice(0, 1200);
     const finding = {

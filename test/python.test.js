@@ -49,3 +49,24 @@ test('plain prose and source lines that mention an exception are not findings', 
     'The docs mention SyntaxError: check the reported line.'
   ].join('\n')).findings.length, 0);
 });
+
+test('a plain Exception ends its traceback even without a message', () => {
+  const report = scan([
+    'Traceback (most recent call last):',
+    '  File "shop/cart.py", line 12, in apply',
+    '    raise Exception("empty cart")',
+    'Exception: empty cart',
+    'Traceback (most recent call last):',
+    '  File "shop/order.py", line 8, in save',
+    '    raise Exception',
+    'Exception'
+  ].join('\n'));
+  assert.deepEqual(groups(report), [
+    ['Exception', 'test-error', 2, ['shop/cart.py', 'shop/order.py']]
+  ]);
+  assert.deepEqual(report.findings.map(f => f.evidence), [
+    'shop/cart.py:12 Exception: empty cart',
+    'shop/order.py:8 Exception'
+  ]);
+  assert.equal(scan('The guide mentions Exception: empty cart').findings.length, 0);
+});

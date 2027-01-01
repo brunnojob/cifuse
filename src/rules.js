@@ -50,6 +50,15 @@ export const rules = [
       'Corrija o primeiro erro do compilador em cada arquivo listado, pois os seguintes podem ser consequência dele. Se faltar um tipo ou namespace, verifique as diretivas using, as referências de pacotes e o framework de destino. Reproduza com a mesma versão do SDK do .NET.'
     ]
   },
+  {
+    id:'ssr-build-error',
+    match:/(?!)/,
+    title:['Server rendering or prerender failure','Falha na renderização no servidor ou na pré-renderização'],
+    hint:[
+      'Build the affected route locally. Check its data fetching, browser-only APIs and whether the server and client render the same initial HTML.',
+      'Compile a rota afetada localmente. Verifique a busca de dados, o uso de APIs exclusivas do navegador e se o servidor e o cliente renderizam o mesmo HTML inicial.'
+    ]
+  },
   // Never matches a line by itself: bundler.js reads the reports of Vite, webpack and esbuild.
   {
     id:'bundler-error',

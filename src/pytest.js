@@ -14,9 +14,13 @@ const inTraceback = /^(?:$|_ _|\w+\s*= )/;
 const installed = /^(?:\/|[A-Za-z]:|\.\.\/)|(?:^|\/)(?:site|dist)-packages\//;
 // "test_a.py:4: KeyError" below an error, "test_a.py:4: in test_a" above it with --tb=short.
 const position = /^(\S.*?\.\w+):(\d+):(?:\s+(?:in\s.+|[\w.]+))?$/;
-const fileName = String.raw`[\w@./\\-]+\.py`, nodeName = String.raw`${fileName}(?:::\w+)*(?:\[.*\])?`;
+// Accept spaces only after a path separator and before an explicit :: node.
+// A summary's " - " delimiter and prose before a filename are not part of the path.
+const spacedFile = String.raw`[\w@.-]+[\\/][\w@./\\-]+(?: [\w@.][\w@./\\-]*)+\.py(?=::)`;
+export const pytestFile = String.raw`(?:[\w@./\\-]+\.py|${spacedFile})`;
+const nodeName = String.raw`${pytestFile}(?:::\w+)*(?:\[.*\])?`;
 // unittest's subTest() writes "SUBFAILED(i=1) test_a.py::TestCart::test_b".
-const summaryRow = new RegExp(String.raw`^(?:SUB)?(FAILED|ERROR)([[(].*?[\])])?\s+(${fileName})(?:::(.*?)|\s+-\s+(.*))?$`);
+const summaryRow = new RegExp(String.raw`^(?:SUB)?(FAILED|ERROR)([[(].*?[\])])?\s+(${pytestFile})(?:::(.*?)|\s+-\s+(.*))?$`);
 const progressRow = new RegExp(String.raw`^(?:(${nodeName})\s+(?:FAILED|ERROR)(?:\s+\[\s*\d+%\])?|\[gw\d+\]\s+\[\s*\d+%\]\s+(?:FAILED|ERROR)\s+(${nodeName}))$`);
 const exception = /^((?:[A-Za-z_]\w*\.)*([A-Za-z_]\w*))(?::(?:\s|$)|$)/;
 

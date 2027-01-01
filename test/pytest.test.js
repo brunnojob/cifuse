@@ -40,6 +40,31 @@ test('GitHub log columns, colours and Windows paths give the same pytest groups'
   assert.deepEqual(groups(scan(fixture.replaceAll('tests/test_cart.py:', 'tests\\test_cart.py:'))), expected);
 });
 
+test('spaces in pytest directories keep the same failures and named outcomes', () => {
+  const summary = fixture.slice(fixture.indexOf('=========================== short test summary'));
+  for (const log of [fixture, summary]) {
+    const original = scan(log);
+    const expected = groups(original).map(([code, count, paths]) =>
+      [code, count, paths.map(path => path.replace('tests/', 'tests/cart suite/'))]);
+    for (const dir of ['tests/cart suite/', 'tests\\cart suite\\']) {
+      const report = scan(log.replaceAll('tests/', dir));
+      assert.deepEqual(groups(report), expected);
+      assert.deepEqual(report.testObservations.map(item => item.source),
+        original.testObservations.map(() => 'tests/cart suite/test_cart.py'));
+    }
+  }
+});
+
+test('pytest summary prose and paths without a node ID do not become spaced test names', () => {
+  const report = scan(['= short test summary info =',
+    'FAILED while running tests/cart suite/test_cart.py::test_cart - KeyError: missing',
+    'FAILED tests/cart suite/test_cart.py - KeyError: missing',
+    'FAILED tests/cart.py - see tests/cart suite/test_cart.py::test_cart'
+  ].join('\n'));
+  assert.equal(report.testObservations, undefined);
+  assert.ok(!report.errorGroups.some(group => group.code === 'KeyError'));
+});
+
 test('without tracebacks the summary names the exceptions', () => {
   const summary = fixture.slice(fixture.indexOf('=========================== short test summary'));
   assert.deepEqual(groups(scan(summary)), [

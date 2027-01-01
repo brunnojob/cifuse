@@ -6,12 +6,19 @@ const exceptionLine = /^(?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*(?:Error|Exception|Exit|I
 // pytest.js already reads logs that have its sections; leave those untouched.
 const pytestSections = / FAILURES | ERRORS |short test summary info/;
 
-export function pythonReader(all, {clean, classify, signatureFor, rules}) {
+export function pythonReader(all, {clean, classify, signatureFor, rules, stream}) {
   const results = new Map();
-  if (all.some(line => pytestSections.test(line))) return results;
+  const pytestStreams = new Set();
+  for (const raw of all) if (pytestSections.test(raw)) pytestStreams.add(stream(raw));
   const fallback = rules.find(rule => rule.id === 'test-error');
-  let block;
+  let block, currentStream;
   for (let i = 0; i < all.length; i++) {
+    const prefix = stream(all[i]);
+    if (prefix !== currentStream) {
+      currentStream = prefix;
+      block = undefined;
+    }
+    if (pytestStreams.has(prefix)) continue;
     const line = clean(all[i]);
     if (tracebackStart.test(line)) {
       block = {frames: [], lines: []};

@@ -173,6 +173,9 @@ function compareSignatures(previous, lookup) {
   return {existing, resolved, matches};
 }
 
+// Without a tool prefix, require mypy's file position and two spaces before the error code.
+const mypyError = /^(?:##\[error\]\s*)?(?:[A-Za-z]:)?[\w.\/\\-]+\.pyi?:\d+(?::\d+)?: error: \S.*  \[([a-z][a-z0-9-]*)\]$/;
+
 // Rust prints "error: message" with the source span on the next line. Clippy
 // names the lint in the help link of that block, which ends at a blank line.
 const rustError = /^(?:##\[error\]\s*)?error(?:\[E\d{4}\])?:/i;
@@ -391,15 +394,16 @@ if(swift?.path){swift.path=redact(swift.path);swift.evidence=redact(swift.eviden
       // A cargo summary repeats the failed tests already reported above; only keep it when nothing else did.
       if(rule.id==='test-failure'&&/^test result: FAILED(?=[.\s]|$)/.test(line)&&[...groups.values()].some(item=>item.rule==='test-failure'))continue;
       const rust=rule.id==='generic-error'?rustDiagnostic(line,all,i):undefined;
-      if(rust){
+      const mypy=rule.id==='generic-error'?mypyError.exec(line):undefined;
+      if(rust||mypy){
         rule=compilerRule;
-        code??=rust.code;
+        code??=rust?.code??mypy?.[1];
       }
       const key=test?test.signature:kotlin||cpp||swift?signatureFor(rule.id,(kotlin??cpp??swift).detail):docker?signatureFor(rule.id+':'+docker.stage+(code?':'+code:''),docker.detail):helm?signatureFor(`${rule.id}:${helm.path??''}`,helm.detail):lint?signatureFor(`${rule.id}:${lint.path??''}`,lint.detail):signature(rule.id,line);
       if(code==='YN0028')yarnLockfileKey=key;
       // These lines used to be generic errors; keep older baselines comparable.
       if(lint?.pkg&&!goPackages.has(lint.pkg))goPackages.set(lint.pkg,key);
-      if(rust)aliases.set(signature('generic-error',line),key);
+      if(rust||mypy)aliases.set(signature('generic-error',line),key);
       if(docker&&formerRule)rememberAlias(signature(formerRule.id,line),key);
       // Only colours and cursor moves used to be removed.
       const withCodes=unwrapped.replace(csi,'');

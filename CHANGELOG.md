@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add an **Export HTML** button to the Workbench to download a single self-contained offline HTML triage report with embedded styles, strict CSP and escaped output (#187).
 - Group Ansible task failures (`FAILED!`, `UNREACHABLE!`, loop items) and `ERROR!` playbook diagnostics by task and reason across hosts, preferring `stderr`, skipping `...ignoring` tasks and deduplicating loop summaries and `PLAY RECAP` rows (#173).
 
 - Redact Slack tokens (`xoxb-`, `xoxp-`, …) and webhook URLs, Google API keys (`AIza…`) and private keys, such as the one in a service-account JSON file (#186).

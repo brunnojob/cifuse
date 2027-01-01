@@ -9,6 +9,18 @@ export const tools = [
 
 export const toolNames = [...tools.map(([name]) => name.toLowerCase()), 'other'];
 const knownTools = new Set(toolNames);
+const severityRank = {info: 0, warning: 1, error: 2};
+export const severityLevels = Object.keys(severityRank);
+
+export function severityOf(finding) {
+  if (finding?.severity && Object.hasOwn(severityRank, finding.severity)) return finding.severity;
+  // Only explicit diagnostic markers may lower severity. A file or message
+  // containing the word "note" must never remove a failure from a CI gate.
+  const text = finding?.evidence ?? '';
+  if (/^(?:##\[warning\]|\[warn(?:ing)?\]|warn(?:ing)?:)/i.test(text) || / SC\d{4} \(warning\):/.test(text)) return 'warning';
+  if (/^(?:\[(?:info|notice)\]|(?:info|note|notice|hint):)/i.test(text) || / SC\d{4} \((?:info|style)\):/.test(text)) return 'info';
+  return 'error';
+}
 
 export function toolOf(finding, file) {
   if (finding.rule === 'maven-compilation' || finding.rule === 'jvm-build') return 'Maven';
@@ -27,17 +39,21 @@ export function parseToolList(raw, flag) {
   return names;
 }
 
-export function filterReport(report, {only, exclude} = {}, source = report) {
-  if (!only?.size && !exclude?.size) return report;
-  const keep = tool => (!only?.size || only.has(tool)) && !exclude?.has(tool);
+export function filterReport(report, {only, exclude, minSeverity} = {}, source = report) {
+  const minRank = minSeverity ? severityRank[minSeverity] : undefined;
+  if (!only?.size && !exclude?.size && minRank === undefined) return report;
+  const keepTool = tool => (!only?.size || only.has(tool)) && !exclude?.has(tool);
+  const keepSeverity = finding => minRank === undefined || severityRank[severityOf(finding)] >= minRank;
   const sourceFindings = new Map(source.findings.map(finding => [finding.signature, finding]));
   const keptCount = new Map(), keptIndexes = new Map(), errorGroups = [];
   for (let g = 0; g < report.errorGroups.length; g++) {
     const group = report.errorGroups[g], sourceGroup = source.errorGroups[g], files = [];
     for (let f = 0; f < group.files.length; f++) {
       const file = group.files[f], sourceFile = sourceGroup.files[f];
-      const entries = file.findings.filter((_, e) =>
-        keep(toolOf(sourceFindings.get(sourceFile.findings[e].signature), sourceFile).toLowerCase()));
+      const entries = file.findings.filter((_, e) => {
+        const finding = sourceFindings.get(sourceFile.findings[e].signature);
+        return keepTool(toolOf(finding, sourceFile).toLowerCase()) && keepSeverity(finding);
+      });
       if (!entries.length) continue;
       for (const entry of entries) {
         keptCount.set(entry.signature, (keptCount.get(entry.signature) ?? 0) + entry.count);

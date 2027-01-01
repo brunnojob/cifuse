@@ -132,3 +132,24 @@ test('a passing pytest observation ends the ESLint file block', () => {
   assert.equal(report.summary.signals, 1);
   assert.equal(report.testObservations.length, 1);
 });
+
+test('ESLint, Prettier and Stylelint formatting and config errors are grouped with hints', () => {
+  const report = scan([
+    '[warn] Code style issues found in 2 files. Forgot to run Prettier?',
+    "Oops! Something went wrong! ESLint: 9.0.0. ESLint couldn't find an eslint.config.(js|mjs|cjs) file.",
+    'Error: No configuration provided for /work/shop/src/app.css',
+  ].join('\n'));
+  assert.deepEqual(report.findings.map(f => f.rule), ['formatting-mismatch', 'lint-config-error', 'lint-config-error']);
+
+  const pt = scan("ESLint couldn't find an eslint.config.js file.", {lang: 'pt-BR'});
+  assert.equal(pt.findings[0].title, 'Erro de configuração do linter');
+  assert.match(pt.findings[0].hint, /ESLint ou Stylelint/);
+
+  // Negative cases: passing checks and unrelated prose should not trigger these rules.
+  const clean = scan([
+    'All matched files use Prettier code style!',
+    'Checking formatting... done.',
+    'ESLint found 0 problems in 12 files.',
+  ].join('\n'));
+  assert.equal(clean.findings.length, 0);
+});

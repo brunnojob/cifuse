@@ -1,3 +1,4 @@
+import {severityOf} from './tools.js';
 import {errorCode, hintFor, rules} from './rules.js';
 import {sourceLocations} from './locations.js';
 import {lintReader} from './lint.js';
@@ -22,6 +23,8 @@ import {zigNimReader} from './zig-nim.js';
 import {dartReader} from './dart.js';
 import {workflowReader} from './workflow.js';
 import {ansibleReader} from './ansible.js';
+import {nixReader} from './nix.js';
+import {renderHtmlReport} from './html.js';
 export const MAX_BYTES = 5 * 1024 * 1024;
 const bytes = value => new TextEncoder().encode(value).length;
 // Colours and cursor moves, then links and window titles with their text, then short
@@ -267,7 +270,7 @@ function deltaCounts(findings, resolved) {
   return {new: added, resolved, unchanged: findings.length - added};
 }
 
-export function analyze(sources, {lang='en', baseline}={}) {
+export function analyze(sources, {lang='en', baseline, trackSeverity=false}={}) {
   if (!Array.isArray(sources) || sources.some(s=>typeof s.name!=='string'||typeof s.text!=='string')) throw new TypeError('Expected an array of {name, text} logs');
   if (sources.length>100 || sources.reduce((sum,s)=>sum+bytes(s.text)+bytes(s.name),0)>MAX_BYTES) throw new RangeError('Log limit: 100 files / 5 MiB total');
   if(baseline!==undefined && (baseline?.schemaVersion!==1||!Array.isArray(baseline.findings)||baseline.findings.length>5000||
@@ -290,7 +293,7 @@ export function analyze(sources, {lang='en', baseline}={}) {
     const e2e=e2eReader(all,{clean,signatureFor,rules,stream:raw=>ghColumns.exec(raw)?.[0] ?? ''});
     const readGo=goReader(all,clean), goPackages=new Map();
 const blocks={clean,classify,signatureFor,rules,stream:raw=>ghColumns.exec(raw)?.[0]??''};
-const php=phpReader(all,blocks), dotnet=dotnetReader(all,blocks), jsTests=jsTestReader(all,blocks), terraform=terraformReader(all,blocks), bundler=bundlerReader(all,blocks), ruby=rubyReader(all,blocks), elixir=elixirReader(all,blocks), zigNim=zigNimReader(all,blocks), dart=dartReader(all,blocks), workflow=workflowReader(all,blocks), ansible=ansibleReader(all,blocks);
+const php=phpReader(all,blocks), dotnet=dotnetReader(all,blocks), jsTests=jsTestReader(all,blocks), terraform=terraformReader(all,blocks), bundler=bundlerReader(all,blocks), ruby=rubyReader(all,blocks), elixir=elixirReader(all,blocks), zigNim=zigNimReader(all,blocks), dart=dartReader(all,blocks), workflow=workflowReader(all,blocks), ansible=ansibleReader(all,blocks), nix=nixReader(all,blocks);
 let readDocker=dockerReader(), readKotlin=kotlinReader(), readCpp=cppReader(), readSwift=swiftReader(), dockerStream='', yarnLockfileKey;
     for (let i=0;i<all.length;i++) {
       const raw=all[i], prefix=ghColumns.exec(raw)?.[0] ?? '', unwrapped=unwrap(raw);
@@ -327,7 +330,7 @@ let readDocker=dockerReader(), readKotlin=kotlinReader(), readCpp=cppReader(), r
         yarnLockfileKey=undefined;
         continue;
       }
-      const dockerLine=readDocker(line), blockLine=php.get(i)??dotnet.get(i)??jsTests.get(i)??ruby.get(i)??elixir.get(i)??zigNim.get(i)??dart.get(i)??workflow.get(i)??ansible.get(i), test=tests.get(i)??python.get(i)??e2e.get(i)??terraform.get(i)??((!rule||broadRules.includes(rule.id))?blockLine:undefined)??((!rule||broadRules.includes(rule.id)||rule.id==='missing-module')?bundler.get(i):undefined);
+      const dockerLine=readDocker(line), blockLine=php.get(i)??dotnet.get(i)??jsTests.get(i)??ruby.get(i)??elixir.get(i)??zigNim.get(i)??dart.get(i)??workflow.get(i)??ansible.get(i)??nix.get(i), test=tests.get(i)??python.get(i)??e2e.get(i)??terraform.get(i)??((!rule||broadRules.includes(rule.id))?blockLine:undefined)??((!rule||broadRules.includes(rule.id)||rule.id==='missing-module')?bundler.get(i):undefined);
       if(test?.total)continue;
       if(test?.duplicateOf){
         // Older baselines hold a signature for each of these lines.
@@ -421,6 +424,10 @@ if(swift?.path){swift.path=redact(swift.path);swift.evidence=redact(swift.eviden
         const evidence=docker?docker.detail.slice(0,1200):found?found.evidence.slice(0,1200):evidenceFor(rule.id,line,all[i+1]);
         item={signature:key,rule:rule.id,title:rule.title[locale],hint:hintFor(rule,evidence,locale),evidence,count:0,locations:[]};
         groups.set(key,item);
+      }
+      if (trackSeverity) {
+        const level = severityOf({evidence:line});
+        if (!item.severity || item.severity === 'info' || level === 'error') item.severity = level;
       }
       item.count++;
       const locationIndex = item.locations.length < 10 ? item.locations.length : undefined;
@@ -535,6 +542,10 @@ function appendEvidence(rows, finding, locations, pt, sourcePath, details, color
 
 export function markdown(report, options) {
   return renderReport(report, false, options);
+}
+
+export function htmlReport(report, options) {
+  return renderHtmlReport(report, {...options, redact});
 }
 
 function limitGroups(errorGroups, top) {

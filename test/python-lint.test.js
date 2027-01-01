@@ -111,3 +111,34 @@ test('errors in stub files belong to the Python tool filter', () => {
   const report = scan('shop/api.pyi:1:8: F401 [*] `os` imported but unused');
   assert.equal(toolOf(report.findings[0], report.errorGroups[0].files[0]), 'Python');
 });
+
+test('mypy errors without a tool prefix report their type codes and source files', () => {
+  const report = scan([
+    'main.py:3: error: Unsupported operand types for - ("int" and "str")  [operator]',
+    'main.py:3: note: See the documentation for more info',
+    '##[error]shop/api.pyi:12:9: error: Missing return statement  [return]'
+  ].join('\n'));
+  assert.deepEqual(report.findings.map(f => f.rule), ['type-error', 'type-error']);
+  assert.deepEqual(groups(report), [['operator', 1, ['main.py']], ['return', 1, ['shop/api.pyi']]]);
+});
+
+test('ordinary errors, notes and other diagnostic formats are not mypy reports', () => {
+  for (const text of [
+    'main.py:3: error: failed [operator]',
+    'main.py:3: error: failed  [123]',
+    'main.py:3: error: failed  [operator] in build',
+    'main.py:3: note: failed  [operator]',
+    'main.py:3:9: error: failed (reportGeneralTypeIssues)',
+    'main.py:3:9: F401 unused import  [operator]',
+    'main.c:3: error: failed  [operator]',
+    'From main.py:3: error: failed  [operator]'
+  ]) assert.ok(!scan(text).findings.some(f => f.rule === 'type-error'), text);
+});
+
+test('a baseline that recorded a mypy diagnostic as generic still matches', () => {
+  const baseline = {schemaVersion:1, findings:[
+    {signature:'generic-error:shop/cart.py:#: error: name "cart" is not defined [name-defined]'}
+  ]};
+  const {summary} = scan('shop/cart.py:4: error: Name "cart" is not defined  [name-defined]', {baseline});
+  assert.deepEqual([summary.new, summary.resolved, summary.unchanged], [0, 0, 1]);
+});

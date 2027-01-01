@@ -78,6 +78,32 @@ test('an error repeated by the test build of a package is counted, not listed tw
   assert.deepEqual(report.findings.map(f => [f.rule, f.count]), [['go-compilation', 3]]);
 });
 
+test('an external Go test package covers the build failure of its test binary', () => {
+  // Go 1.27.5: go test demo/cart with a compile error in package cart_test.
+  const external = [
+    '# demo/cart_test [demo/cart.test]',
+    'go/src/demo/cart/cart_test.go:2:13: undefined: MissingPrice',
+    'FAIL\tdemo/cart [build failed]', 'FAIL'
+  ];
+  assert.deepEqual(evidence(scan(external.join('\n')), 'go-compilation'), [
+    'go/src/demo/cart/cart_test.go:2:13: undefined: MissingPrice · demo/cart_test'
+  ]);
+
+  // An ordinary import path ending in _test is a separate package.
+  const ordinary = [
+    '# demo/cart_test',
+    'go/src/demo/cart_test/price.go:2:13: undefined: MissingPrice',
+    'FAIL\tdemo/cart_test [build failed]', 'FAIL'
+  ];
+  assert.deepEqual(evidence(scan(ordinary.join('\n')), 'go-compilation'), [
+    'go/src/demo/cart_test/price.go:2:13: undefined: MissingPrice · demo/cart_test'
+  ]);
+  assert.equal(scan([...ordinary, external[2]].join('\n')).findings.length, 2);
+  assert.equal(scan([...external, ordinary[2]].join('\n')).findings.length, 2);
+  const other = external.join('\n').replace('[demo/cart.test]', '[demo/other.test]');
+  assert.equal(scan(other).findings.length, 2);
+});
+
 test('subtests that differ only by a number stay apart', () => {
   const report = scan('--- FAIL: TestAll/1 (0.00s)\n--- FAIL: TestAll/2 (0.00s)\nFAIL\tdemo\t0.1s');
   assert.equal(report.findings.length, 2);

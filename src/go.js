@@ -1,5 +1,5 @@
 const annotation = /^##\[error\]\s*/;
-const packageHeader = /^# \[?([\w./~-]+)\]?(?: \[[^\]]+\])?$/;
+const packageHeader = /^# \[?([\w./~-]+)\]?(?: \[([^\]]+)\])?$/;
 const compilerError = /^(?:vet: )?((?:[A-Za-z]:)?[^\s:]+\.go):(\d+)(?::(\d+))?: (.+)$/;
 const buildFailed = /^FAIL\s+(\S+)\s+\[(?:build|setup) failed\]$/;
 const packageResult = /^(?:FAIL|ok)\s+(\S+)\s+(?:\d+\.\d+s|\(cached\)|\[)/;
@@ -121,14 +121,18 @@ export function goReader(all, clean) {
     const line = cleanLine.replace(annotation, '');
     const header = packageHeader.exec(line);
     if (header) {
-      compiling = header[1];
+      compiling = header;
       return;
     }
     const error = compiling && compilerError.exec(line);
     if (error) {
       const path = normalize(error[1]), place = [path, error[2], error[3]].filter(Boolean).join(':');
-      reported.add(compiling);
-      return {...finding('go-compilation', path, error[4], [`${place}: ${error[4]}`, compiling]), pkg: compiling};
+      // Go compiles external tests as "pkg_test [pkg.test]" but reports FAIL for pkg.
+      const [, name, binary] = compiling;
+      const base = name.replace(/_test$/, '');
+      const pkg = binary === base + '.test' ? base : name;
+      reported.add(pkg);
+      return {...finding('go-compilation', path, error[4], [`${place}: ${error[4]}`, name]), pkg};
     }
     if (!line || /^(?:FAIL|ok|---|===|\?)\s/.test(line)) compiling = undefined;
     // Two packages may have a test of the same name.

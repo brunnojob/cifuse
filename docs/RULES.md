@@ -69,7 +69,7 @@ The Python forms must start the log line after timestamp and whitespace cleanup.
 ## Go coverage
 
 - Compiler and `go vet` errors are read below their `# package` line. An error that the test build of the package repeats is counted once more, not listed twice. `FAIL package [build failed]` is listed only when the log has no error for that package.
-- Each `--- FAIL:` is a `test-failure` with the test name, its first message and the package. The message is read with and without `-v`, also from testify. A test that has failing subtests is reported through them. Go prints only the file name in a test message, so the path has no folder.
+- Each `--- FAIL:` is a `test-failure` with the test name, its first message and the package. The message is read with and without `-v`, also from testify. A test that has failing subtests is reported through them. Go prints only the file name by default. With `-fullpath`, test messages can include an absolute path, including a Windows drive letter.
 - A panic needs its goroutine trace. The reported place is the first frame outside the Go runtime and `testing`. `panic: test timed out` stays a `timeout`.
 - The closing `FAIL package 0.004s` line is skipped when a failure of that package was reported. In a baseline from an older version, that line stands for the first failure of the package.
 

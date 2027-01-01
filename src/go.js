@@ -6,7 +6,7 @@ const packageResult = /^(?:FAIL|ok)\s+(\S+)\s+(?:\d+\.\d+s|\(cached\)|\[)/;
 const testFailed = /^--- FAIL: (\S+) \(\d+\.\d+s\)$/;
 const testStarted = /^=== (?:RUN|CONT|NAME)\s+(\S+)/;
 const testEnded = /^--- (PASS|SKIP|FAIL): (\S+)/;
-const testMessage = /^([^\s:]+\.go):(\d+): ?(.*)$/;
+const testMessage = /^((?:[A-Za-z]:[\\/])?[^\s:]+\.go):(\d+): ?(.*)$/;
 const crash = /^(?:panic|fatal error): (.+)$/;
 const goroutine = /^goroutine \d+ .*\[[^\]]+\]:$/;
 const frameFile = /^((?:[A-Za-z]:)?[^:]+\.go):(\d+)(?: \+0x[\da-f]+)?$/;

@@ -21,6 +21,21 @@ test('redacts sk- API keys without changing surrounding text or lines',()=>{
   assert.equal(redact('task-management system and risk-free shell'),'task-management system and risk-free shell');
   assert.equal(redact('key sk-1234567890abcdefghijkl done'),'key [REDACTED] done');
 });
+test('redacts Slack tokens and webhooks, Google API keys and private keys',()=>{
+  const slack='xoxb-'+'1'.repeat(12)+'-'+'a'.repeat(24), google='AIza'+'b'.repeat(35);
+  assert.equal(redact(`auth failed for ${slack} at step 2`),'auth failed for [REDACTED] at step 2');
+  assert.equal(redact('xoxp-1234567890-abcdefghij'),'[REDACTED]');
+  assert.equal(redact(`key=${google}&alt=json`),'key=[REDACTED]&alt=json');
+  assert.equal(redact(`Error: API key ${google} is invalid`),'Error: API key [REDACTED] is invalid');
+  assert.equal(redact('POST https://hooks.slack.com/services/T0000/B0000/abcdEFGH1234 failed'),'POST https://hooks.slack.com/services/[REDACTED] failed');
+  assert.equal(redact('{"private_key": "-----BEGIN PRIVATE KEY-----\\nMIIEvQ\\n-----END PRIVATE KEY-----\\n", "client_id": "1"}'),'{"private_key": "[REDACTED]\\n", "client_id": "1"}');
+  assert.equal(redact('-----BEGIN RSA PRIVATE KEY----- MIIEvQ'),'[REDACTED]');
+  assert.equal(redact('aws_secret_access_key=wJalrXUtnFEMI aws_session_token=FwoGZXIvYXdz'),'aws_secret_access_key=[REDACTED] aws_session_token=[REDACTED]');
+  const report=scan(`Error: Slack ${slack} rejected`);
+  assert.equal(report.findings[0].evidence,'Error: Slack [REDACTED] rejected');
+  assert.ok(!JSON.stringify(report).includes(slack));
+  for(const line of ['at AIzaHelper.run (src/xoxb-client.js:12:3)','Error: xoxb- prefix expected','see https://hooks.slack.com/ for setup','-----BEGIN PUBLIC KEY-----'])assert.equal(redact(line),line);
+});
 test('retains only ten occurrence locations with full count',()=>{const r=scan(Array(30).fill('ENOSPC').join('\n'));assert.equal(r.findings[0].count,30);assert.equal(r.findings[0].locations.length,10);});
 test('supports Portuguese report and hints',()=>{const r=scan('ENOSPC',{lang:'pt-BR'});assert.equal(r.findings[0].title,'Armazenamento do runner esgotado');assert.match(markdown(r),/relatório de falhas/);});
 test('rejects malformed and oversized input',()=>{assert.throws(()=>analyze([{name:'a',text:'x'.repeat(MAX_BYTES+1)}]),RangeError);assert.throws(()=>analyze([{name:'a'}]),TypeError);assert.throws(()=>analyze(Array.from({length:101},()=>({name:'a',text:''}))),RangeError);assert.throws(()=>scan('ENOSPC',{baseline:{schemaVersion:1,findings:[{}]}}),TypeError);});

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Redact Slack tokens (`xoxb-`, `xoxp-`, …) and webhook URLs, Google API keys (`AIza…`) and private keys, such as the one in a service-account JSON file (#186).
 - Group ShellCheck findings by `SC` code with the affected scripts, from the default and the gcc output, and report scripts that shfmt would change or cannot parse (#180).
 - Add `--format ndjson` to print one JSON object per error group and line (#182).
 - Group Dart and Flutter analyzer errors (`error • …`), compiler errors and `flutter test` / `dart test` failures by rule code and affected `.dart` files (#172).

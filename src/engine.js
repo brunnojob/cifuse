@@ -31,7 +31,10 @@ const terminalCodes = new RegExp(String.raw`${csi.source}|\x1b[\]PX^_][^\x07\x1b
 export const redact = value => mask(String(value).replace(terminalCodes, ''));
 function mask(text) {
   return text
-    .replace(/\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[A-Z0-9]{16}|sk-[A-Za-z0-9_-]{16,})(?![A-Za-z0-9_])/g, '[REDACTED]')
+    .replace(/\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[A-Z0-9]{16}|sk-[A-Za-z0-9_-]{16,}|xox[abeoprs]-[A-Za-z0-9-]{10,}|AIza[A-Za-z0-9_-]{35})(?![A-Za-z0-9_])/g, '[REDACTED]')
+    .replace(/(https:\/\/hooks\.slack\.com\/(?:services|workflows|triggers)\/)[^\s"'<>]+/gi, '$1[REDACTED]')
+    // A service-account JSON file keeps its whole key on one line, with \n escapes.
+    .replace(/-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----(?:[^\r\n]*?-----END (?:[A-Z]+ )*PRIVATE KEY-----|[^\r\n]*)/g, '[REDACTED]')
     .replace(/\b(Authorization|Proxy-Authorization|Cookie|Set-Cookie)\s*:[^\r\n]*/gi,'$1: [REDACTED]')
     .replace(/\b(Bearer\s+)[A-Za-z0-9._~+\/-]+/gi, '$1[REDACTED]')
     .replace(/\b((?:[A-Z_]{0,128}(?:TOKEN|PASSWORD|SECRET|API_KEY)[A-Z_]{0,128})\s*[:=]\s*)(?:"[^"\n]*"|'[^'\n]*'|[^\s,;]+)/gi, '$1[REDACTED]')

@@ -9,6 +9,17 @@ export const tools = [
 
 export const toolNames = [...tools.map(([name]) => name.toLowerCase()), 'other'];
 const knownTools = new Set(toolNames);
+const severityRank = {info: 0, warning: 1, error: 2};
+export const severityLevels = Object.keys(severityRank);
+
+export function severityOf(finding) {
+  if (finding?.severity && Object.hasOwn(severityRank, finding.severity)) return finding.severity;
+  const text = `${finding?.evidence ?? ''} ${finding?.title ?? ''}`;
+  if (/(?:^|\b)(?:error|fatal|panic|failed|exception)\b|error\[E\d+\]|\bTS\d{4,5}\b/i.test(text)) return 'error';
+  if (/(?:^|\b)(?:warn(?:ing)?)\b|\[warn(?:ing)?\]|\((?:warning)\)/i.test(text)) return 'warning';
+  if (/(?:^|\b)(?:info|note|notice|hint)\b|\[(?:info|note)\]|\((?:info|style)\)/i.test(text)) return 'info';
+  return 'error';
+}
 
 export function toolOf(finding, file) {
   if (finding.rule === 'maven-compilation' || finding.rule === 'jvm-build') return 'Maven';
@@ -27,17 +38,21 @@ export function parseToolList(raw, flag) {
   return names;
 }
 
-export function filterReport(report, {only, exclude} = {}, source = report) {
-  if (!only?.size && !exclude?.size) return report;
-  const keep = tool => (!only?.size || only.has(tool)) && !exclude?.has(tool);
+export function filterReport(report, {only, exclude, minSeverity} = {}, source = report) {
+  const minRank = minSeverity ? severityRank[minSeverity] : undefined;
+  if (!only?.size && !exclude?.size && minRank === undefined) return report;
+  const keepTool = tool => (!only?.size || only.has(tool)) && !exclude?.has(tool);
+  const keepSeverity = finding => minRank === undefined || severityRank[severityOf(finding)] >= minRank;
   const sourceFindings = new Map(source.findings.map(finding => [finding.signature, finding]));
   const keptCount = new Map(), keptIndexes = new Map(), errorGroups = [];
   for (let g = 0; g < report.errorGroups.length; g++) {
     const group = report.errorGroups[g], sourceGroup = source.errorGroups[g], files = [];
     for (let f = 0; f < group.files.length; f++) {
       const file = group.files[f], sourceFile = sourceGroup.files[f];
-      const entries = file.findings.filter((_, e) =>
-        keep(toolOf(sourceFindings.get(sourceFile.findings[e].signature), sourceFile).toLowerCase()));
+      const entries = file.findings.filter((_, e) => {
+        const finding = sourceFindings.get(sourceFile.findings[e].signature);
+        return keepTool(toolOf(finding, sourceFile).toLowerCase()) && keepSeverity(finding);
+      });
       if (!entries.length) continue;
       for (const entry of entries) {
         keptCount.set(entry.signature, (keptCount.get(entry.signature) ?? 0) + entry.count);

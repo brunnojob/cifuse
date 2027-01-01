@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Group SQL and database migration failures from PostgreSQL (`psql`, `pg_restore`, drivers), MySQL/MariaDB (`ERROR 1064`, `ER_*`), Prisma (`P3009`, `P1001`, `P3018`, `PrismaClient*Error`) and Flyway (`Migration … failed`, `Validate failed:`) with migration file attribution and tailored hints (#175).
 - Add an **Export HTML** button to the Workbench to download a single self-contained offline HTML triage report with embedded styles, strict CSP and escaped output (#187).
 - Group Ansible task failures (`FAILED!`, `UNREACHABLE!`, loop items) and `ERROR!` playbook diagnostics by task and reason across hosts, preferring `stderr`, skipping `...ignoring` tasks and deduplicating loop summaries and `PLAY RECAP` rows (#173).
 

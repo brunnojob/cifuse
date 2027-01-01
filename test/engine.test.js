@@ -249,6 +249,7 @@ samples['helm-kubernetes-validation']='Error: template: shop/templates/deploymen
 samples["formatting-mismatch"]="[warn] Code style issues found in 2 files. Forgot to run Prettier?";
 samples["lint-config-error"]="Error: No configuration provided for /work/shop/src/app.css";
 samples['nix-error']="error: builder for '/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-app.drv' failed with exit code 1;";
+samples['database-migration']='ERROR:  relation "users" does not exist';
 for(const rule of rules)test(`recognizes ${rule.id}`,()=>assert.equal(scan(samples[rule.id]).findings[0].rule,rule.id));
 const pythonTraceback=`Traceback (most recent call last):
   File "app/main.py", line 3, in <module>

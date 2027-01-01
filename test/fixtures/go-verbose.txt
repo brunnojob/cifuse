@@ -1,0 +1,15 @@
+=== RUN   TestTotal
+    sample_test.go:4: Expected: 1 Received: 2
+--- FAIL: TestTotal (0.00s)
+=== RUN   TestTax
+    sample_test.go:7: Expected: 3 Received: 3
+--- PASS: TestTax (0.00s)
+=== RUN   TestCompare
+    sample_test.go:10: assert price == 1
+--- FAIL: TestCompare (0.00s)
+=== RUN   TestSkip
+    sample_test.go:13: assert price == 2
+--- SKIP: TestSkip (0.00s)
+FAIL
+FAIL	cart	0.006s
+FAIL

@@ -51,9 +51,9 @@ function crashFrame(all, start, clean) {
 
 // Call the returned function for every line of one log, in order. It returns a finding, or
 // {covered: package} for a line that only repeats findings already reported for that package.
-export function goReader(all, clean) {
+export function goReader(all, clean, stream) {
   const messages = new Map(), reported = new Set(), skipped = new Set();
-  let compiling, running, failed, crashed = -1, lookup = {end: -1};
+  let compiling, running, runningStream, failed, crashed = -1, lookup = {end: -1};
 
   // Go names the package only after its tests, on the line with the package result.
   function packageAfter(index) {
@@ -63,6 +63,19 @@ export function goReader(all, clean) {
       if (/(?:FAIL|ok)\s/.test(all[end])) name = packageResult.exec(clean(all[end]))?.[1];
     lookup = {name, end: end - 1};
     return name;
+  }
+
+  // A verbose test prints its message before the result. Only fold it into a complete
+  // result for this test: the log may stop here or switch to a parallel test.
+  function hasResult(name, index) {
+    for (let i = index + 1; i < Math.min(all.length, index + 200); i++) {
+      if (stream(all[i]) !== runningStream) return false;
+      const line = clean(all[i]).replace(annotation, '');
+      const end = testEnded.exec(line);
+      if (end) return end[2] === name && /^ \(\d+\.\d+s\)$/.test(line.slice(end[0].length));
+      if (/^(?:===|---|FAIL|PASS|ok)(?:\s|$)/.test(line) || crash.test(line)) break;
+    }
+    return false;
   }
 
   function failedTest(name, index) {
@@ -135,11 +148,17 @@ export function goReader(all, clean) {
     if (packageResult.test(line)) messages.clear();
 
     const started = testStarted.exec(line);
-    if (started) running = started[1];
+    if (started) {
+      running = started[1];
+      runningStream = stream(all[index]);
+    }
     else if (testEnded.test(line)) running = undefined;
     else if (running && !messages.has(running)) {
       const message = messageAt(all, index, clean);
-      if (message) messages.set(running, message);
+      if (message) {
+        messages.set(running, message);
+        if (stream(all[index]) === runningStream && hasResult(running, index)) return {covered: undefined};
+      }
     }
     if (skipped.has(index) || (/^Error:\s/.test(line) && /^\s*Error Trace:/.test(clean(all[index - 1] ?? ''))))
       return {covered: undefined};

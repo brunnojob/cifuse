@@ -57,6 +57,48 @@ test('go test -v prints the message before the result', () => {
   assert.equal(report.findings.length, 2);
 });
 
+test('go test -v does not turn assertion-like messages into extra failures', () => {
+  // Go 1.27.5: two t.Error calls, a passing t.Log and a t.Log before t.SkipNow.
+  const log = readFileSync(new URL('./fixtures/go-verbose.txt', import.meta.url), 'utf8');
+  const quiet = scan([
+    '--- FAIL: TestTotal (0.00s)', '    sample_test.go:4: Expected: 1 Received: 2',
+    '--- FAIL: TestCompare (0.00s)', '    sample_test.go:10: assert price == 1',
+    'FAIL', 'FAIL\tcart\t0.002s', 'FAIL'
+  ].join('\n'));
+  const verbose = scan(log);
+  assert.equal(verbose.findings.length, 2);
+  assert.deepEqual(evidence(verbose, 'test-failure'), evidence(quiet, 'test-failure'));
+  const passed = [
+    '=== RUN   TestTax', '    sample_test.go:7: Expected: 3 Received: 3', '--- PASS: TestTax (0.00s)',
+    '=== RUN   TestSkip', '    sample_test.go:13: assert price == 2', '--- SKIP: TestSkip (0.00s)',
+    'PASS', 'ok  \tcart\t0.003s'
+  ];
+  assert.equal(scan(passed.join('\n')).findings.length, 0);
+});
+
+test('a verbose Go result from another job or step cannot hide failure evidence', () => {
+  const message = 'one_test.go:4: Expected: 1 Received: 2';
+  const rows = ['=== RUN   TestOne', message, '--- PASS: TestOne (0.00s)'];
+  const log = prefixes => rows.map((line, i) =>
+    prefixes[i] + '\t2026-10-01T10:00:00.0000000Z ' + line).join('\n');
+  const a = 'linux\tTest';
+  for (const b of ['windows\tTest', 'linux\tRetry']) {
+    for (const prefixes of [[a, a, b], [a, b, b]]) {
+      assert.deepEqual(evidence(scan(log(prefixes)), 'test-failure'), [message]);
+    }
+  }
+  assert.equal(scan(log([a, a, a])).findings.length, 0);
+});
+
+test('a verbose Go message stays visible without the matching result', () => {
+  const message = 'one_test.go:4: Expected: 1 Received: 2';
+  for (const end of ['', '--- PASS: TestOther (0.00s)', '--- PASS: TestOne',
+    '--- PASS: TestOne extra (0.00s)', '=== RUN   TestOther\n--- PASS: TestOne (0.00s)']) {
+    const report = scan(['=== RUN   TestOne', '    ' + message, end].join('\n'));
+    assert.deepEqual(evidence(report, 'test-failure'), [message]);
+  }
+});
+
 test('a testify assertion is one finding with its error text', () => {
   const report = scan([
     '--- FAIL: TestTotal (0.00s)', '    cart_test.go:14: ',

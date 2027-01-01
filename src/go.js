@@ -65,6 +65,18 @@ export function goReader(all, clean) {
     return name;
   }
 
+  // A verbose test prints its message before the result. Only fold it into a complete
+  // result for this test: the log may stop here or switch to a parallel test.
+  function hasResult(name, index) {
+    for (let i = index + 1; i < Math.min(all.length, index + 200); i++) {
+      const line = clean(all[i]).replace(annotation, '');
+      const end = testEnded.exec(line);
+      if (end) return end[2] === name && /^ \(\d+\.\d+s\)$/.test(line.slice(end[0].length));
+      if (/^(?:===|---|FAIL|PASS|ok)(?:\s|$)/.test(line) || crash.test(line)) break;
+    }
+    return false;
+  }
+
   function failedTest(name, index) {
     let message, subtest = false;
     for (let i = index + 1; i < Math.min(all.length, index + 200); i++) {
@@ -139,7 +151,10 @@ export function goReader(all, clean) {
     else if (testEnded.test(line)) running = undefined;
     else if (running && !messages.has(running)) {
       const message = messageAt(all, index, clean);
-      if (message) messages.set(running, message);
+      if (message) {
+        messages.set(running, message);
+        if (hasResult(running, index)) return {covered: undefined};
+      }
     }
     if (skipped.has(index) || (/^Error:\s/.test(line) && /^\s*Error Trace:/.test(clean(all[index - 1] ?? ''))))
       return {covered: undefined};

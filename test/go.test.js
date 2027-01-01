@@ -136,3 +136,18 @@ test('Go data races and module checksum mismatches are reported', () => {
 
   assert.equal(scan('The wiki explains how to fix a data race.\nRun go mod verify to check the checksum.').findings.length, 0);
 });
+
+test('go test -fullpath keeps Windows locations with and without -v', () => {
+  const result = '--- FAIL: TestRound (0.00s)';
+  const summary = 'FAIL\tdemo/price\t0.004s';
+  for (const lines of [
+    [result, '    note:other.go:1: ignored', String.raw`    D:\a\demo\demo\price\price_test.go:12: want 10`],
+    ['=== RUN   TestRound', '    D:/a/demo/demo/price/price_test.go:12: want 10', result]
+  ]) {
+    const report = scan([...lines, 'FAIL', summary].join('\n'));
+    assert.deepEqual(groups(report), [['test-failure', 1, ['price/price_test.go']]]);
+    assert.deepEqual(evidence(report, 'test-failure'), [
+      'price/price_test.go:12: want 10 · --- FAIL: TestRound · demo/price'
+    ]);
+  }
+});

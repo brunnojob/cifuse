@@ -246,6 +246,9 @@ samples['workflow-error']="The workflow is not valid. .github/workflows/ci.yml (
 samples['ansible-failure']='TASK [Restart nginx] ***\nfatal: [web1]: FAILED! => {"changed": false, "msg": "unable to restart"}';
 samples['e2e-failure']='1) [chromium] › tests/cart.spec.ts:7:5 › checkout ───\nTimeoutError: waiting\n1 failed';
 samples['helm-kubernetes-validation']='Error: template: shop/templates/deployment.yaml:4:6: nil pointer evaluating interface {}.name';
+samples["formatting-mismatch"]="[warn] Code style issues found in 2 files. Forgot to run Prettier?";
+samples["lint-config-error"]="Error: No configuration provided for /work/shop/src/app.css";
+samples['nix-error']="error: builder for '/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-app.drv' failed with exit code 1;";
 for(const rule of rules)test(`recognizes ${rule.id}`,()=>assert.equal(scan(samples[rule.id]).findings[0].rule,rule.id));
 const pythonTraceback=`Traceback (most recent call last):
   File "app/main.py", line 3, in <module>

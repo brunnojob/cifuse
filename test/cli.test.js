@@ -716,3 +716,69 @@ test('--only and --exclude omit resolved counts when comparing against a baselin
   assert.match(local.stdout,/\| New \| Unchanged \|\n[^\n]+\n\| 1 \| 1 \|/);
   assert.doesNotMatch(local.stdout,/Resolved|\| null \|/);
 });
+
+test('--min-severity filters findings consistently across text, JSON and Markdown',async t=>{
+  const {filterReport,severityOf}=await import('../src/tools.js');
+  const dir=await mkdtemp(join(tmpdir(),'cifuse-sev-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const file=join(dir,'mixed.log');
+  await writeFile(file,[
+    'src/a.ts(1,1): error TS2322: Type string is not assignable to number.',
+    'WARNING: deprecated configuration option used',
+  ].join('\n'));
+  const base=JSON.parse(cli(file,'--format','json').stdout);
+  assert.equal(base.findings.length,1);
+  // Unit-level verification of severityOf + filterReport across error, warning and info.
+  const synthetic={
+    ...base,
+    summary:{...base.summary,signals:3,groups:3},
+    findings:[
+      {...base.findings[0],signature:'sig-err',severity:'error',count:1},
+      {...base.findings[0],signature:'sig-warn',severity:'warning',count:1,title:'Deprecated option'},
+      {...base.findings[0],signature:'sig-info',severity:'info',count:1,title:'Info note'},
+    ],
+    errorGroups:[
+      {...base.errorGroups[0],id:'g-err',count:1,files:[{...base.errorGroups[0].files[0],count:1,findings:[{...base.errorGroups[0].files[0].findings[0],signature:'sig-err'}]}]},
+      {...base.errorGroups[0],id:'g-warn',count:1,files:[{...base.errorGroups[0].files[0],count:1,findings:[{...base.errorGroups[0].files[0].findings[0],signature:'sig-warn'}]}]},
+      {...base.errorGroups[0],id:'g-info',count:1,files:[{...base.errorGroups[0].files[0],count:1,findings:[{...base.errorGroups[0].files[0].findings[0],signature:'sig-info'}]}]},
+    ],
+  };
+  assert.equal(severityOf({evidence:'warning: unused variable'}),'warning');
+  assert.equal(severityOf({evidence:'note: consider upgrading'}),'info');
+  assert.equal(severityOf({evidence:'error TS2322: bad type'}),'error');
+  assert.equal(filterReport(synthetic,{minSeverity:'error'}).findings.length,1);
+  assert.equal(filterReport(synthetic,{minSeverity:'warning'}).findings.length,2);
+  assert.equal(filterReport(synthetic,{minSeverity:'info'}).findings.length,3);
+
+  // CLI verification across JSON, Markdown and local TTY text output.
+  const warnOnly=join(dir,'warn.log');
+  await writeFile(warnOnly,'INFO: build cache primed\n');
+  const jsonErr=cli(file,'--min-severity','error','--format','json');
+  assert.equal(jsonErr.status,0,jsonErr.stderr);
+  assert.equal(JSON.parse(jsonErr.stdout).findings.length,1);
+  const mdErr=cli(file,'--min-severity','error','--format','markdown');
+  assert.equal(mdErr.status,0,mdErr.stderr);
+  assert.match(mdErr.stdout,/TS2322/);
+  const env={...process.env};delete env.CI;delete env.GITHUB_ACTIONS;
+  const ttyErr=spawnSync(process.execPath,[
+    '--import','data:text/javascript,'+encodeURIComponent("Object.defineProperty(process.stdout,'isTTY',{value:true})"),
+    'bin/cifuse.js',file,'--min-severity','error','--local-details'
+  ],{env,encoding:'utf8'});
+  assert.equal(ttyErr.status,0,ttyErr.stderr);
+  assert.match(ttyErr.stdout,/TS2322/);
+  const bad=cli(file,'--min-severity','fatal');
+  assert.equal(bad.status,2);
+  assert.match(bad.stderr,/--min-severity must be error, warning or info/);
+});
+
+test('severity filters real formatter warnings before rendering and gating',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'cifuse-level-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const file=join(dir,'format.log');
+  await writeFile(file,'[warn] Code style issues found in 2 files. Forgot to run Prettier?');
+  for(const format of ['json','markdown','ndjson']){
+    const run=level=>cli(file,'--format',format,'--min-severity',level,'--fail-on','findings');
+    assert.equal(run('error').status,0);
+    assert.equal(run('warning').status,1);
+  }
+});

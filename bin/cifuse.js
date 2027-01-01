@@ -38,6 +38,7 @@ Default Markdown and JSON omit excerpts. JSON diagnosis.evidence contains the ru
   --only TOOL[,TOOL...]       Keep only findings for the named tool(s); repeatable
   --exclude TOOL[,TOOL...]    Hide findings for the named tool(s); repeatable
                               Tools: maven, cargo, python, go, node, other
+  --min-severity LEVEL        Keep only findings at or above LEVEL: error, warning, info
   --top N                     Show only the top N highest-count failure groups
   --fail-on-count N           Exit 1 when there are N or more failure groups, after --only/--exclude.
                               --top does not change the count.
@@ -115,7 +116,7 @@ async function main(argv) {
   const args=[...argv];
   // The catalog is metadata only: reject scan/repair/threshold options before reading anything.
   if(args.includes('--list-parsers')){listParsers(args);return;}
-  const files=[],options={},only=new Set(),exclude=new Set(); let format,localDetails=false,summary=false,redacted=false,noColor=false,quiet=false,copy=false,failOn,failOnCount,top,maxLines,repo,repository,commit,githubRun,command,fix=false,patchPath,openPr=false,outputPath,watching=false;
+  const files=[],options={},only=new Set(),exclude=new Set(); let format,localDetails=false,summary=false,redacted=false,noColor=false,quiet=false,copy=false,failOn,failOnCount,top,maxLines,repo,repository,commit,githubRun,command,fix=false,patchPath,openPr=false,outputPath,watching=false,minSeverity;
   const take=()=>{const value=args.shift();if(!value||value.startsWith('--'))throw Error('Missing option value');return value;};
   if(args[0]==='scan'&&args.length>1){
     const log=await lstat('scan').catch(error=>{if(error.code!=='ENOENT')throw error;});
@@ -136,6 +137,7 @@ async function main(argv) {
     else if(arg==='--format')format=take();
     else if(arg==='--only')for(const tool of parseToolList(take(),'--only'))only.add(tool);
     else if(arg==='--exclude')for(const tool of parseToolList(take(),'--exclude'))exclude.add(tool);
+    else if(arg==='--min-severity')minSeverity=take().toLowerCase();
     else if(arg==='--top')top=take();
     else if(arg==='--max-lines')maxLines=take();
     else if(arg==='--local-details')localDetails=true;
@@ -163,6 +165,7 @@ async function main(argv) {
     throw Error('--local-details requires a local interactive terminal without --format or CI');
   if(localDetails&&outputPath)throw Error('--local-details cannot be combined with --output');
   if(format && !['json','markdown','github','junit','sarif','csv','ndjson'].includes(format))throw Error('Format must be json, markdown, github, junit, sarif, csv or ndjson');
+  if(minSeverity&&!['error','warning','info'].includes(minSeverity))throw Error('--min-severity must be error, warning or info');
   if(top!==undefined){
     if(!/^[1-9]\d*$/.test(top)||!Number.isSafeInteger(Number(top)))throw Error('--top must be a positive integer');
     top=Number(top);
@@ -214,16 +217,17 @@ async function main(argv) {
   const code=repo?await readRepository(repo):{};
   if(repo&&commit&&git(repo,['rev-parse','HEAD'])!==commit)throw Error('Source checkout must match --commit / workflow head SHA');
   if(repo&&commit&&git(repo,['status','--porcelain','--untracked-files=no']))throw Error('Source links require an unmodified checkout');
-  const report=enrich(analyze(sources,options),code,{repository,commit});
+  const report=enrich(analyze(sources,{...options,trackSeverity:Boolean(minSeverity)}),code,{repository,commit});
   const {repair,validateCommand}=fix||command?await import('../src/repair.js'):{};
   if(fix)report.repair=await repair(repo,report,{command,patchPath,openPr,repository});
   else if(command)report.validation=validateCommand(command,repo);
   if((report.validation&&!report.validation.passed)||(report.repair&&report.repair.status!=='validated'))process.exitCode=1;
   const exported=await exportReport(report,options.baseline);
   const shared=redacted?redactReport(exported):exported;
-  const toolFilter=only.size||exclude.size?{only,exclude}:undefined;
-  const view=toolFilter?filterReport(shared,toolFilter,report):shared;
-  const localView=localDetails?(toolFilter?filterReport(redacted?redactReport(report):report,toolFilter,report):(redacted?redactReport(report):report)):undefined;
+  const hasFilter=only.size||exclude.size||minSeverity;
+  const filterSpec=hasFilter?{only,exclude,minSeverity}:undefined;
+  const view=filterSpec?filterReport(shared,filterSpec,report):shared;
+  const localView=localDetails?(filterSpec?filterReport(redacted?redactReport(report):report,filterSpec,report):(redacted?redactReport(report):report)):undefined;
   // Every Markdown copy in one run uses the same layout: --format markdown, --summary and --copy.
   const markdownOptions={top,collapsible:format==='markdown'};
   if(summary&&!outputPath)await appendSummary(markdown(view,markdownOptions),view.lang);

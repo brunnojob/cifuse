@@ -55,6 +55,8 @@ node bin/cifuse.js build.log --repo . --format github --summary
 
 `--format github` prints one `::error` command per error group and file. `--summary` appends the Markdown report to `GITHUB_STEP_SUMMARY` and does nothing when it is unset. The summary stops at 900 KiB. Both omit log and source excerpts.
 
+Use `--min-severity error`, `warning` or `info` to filter reports and exit thresholds. Unmarked failures count as errors. Groups retain the highest severity observed.
+
 Use `--only <tool>` and `--exclude <tool>` (comma-separated or repeatable) to isolate or hide ecosystems (`maven`, `cargo`, `python`, `go`, `node`, `other`) in mixed logs before `--top` and output formatters run. When combined with `--baseline`, `resolved` is set to `null` (and the Resolved column is omitted in Markdown) because exported baselines drop raw log evidence needed to scope removed signatures by tool.
 
 Run `node bin/cifuse.js build.log --format junit > report.xml` for CI dashboards. This produces one failing testcase per displayed error group, with occurrence counts and the first log location for each file, without raw excerpts. No findings produce zero testcases, not proof of a successful build.
@@ -106,6 +108,8 @@ CIFuse retains matches to older baseline signatures for the same wrapped log lin
 - Redacts common credential formats from reports, including surrounding context. This is best effort, **not a secret scanner**.
 
 In the Workbench, open **Compare with a previous run** to paste or drop a baseline log, or choose an earlier JSON report. The report then lists each failure signature with its occurrences in both runs and marks it as new, fixed or unchanged. The counts are the same as with `--baseline` in the CLI, and both logs stay in the browser.
+
+In the Workbench, **Export HTML** saves a single self-contained `cifuse-report.html` snapshot with embedded styles, strict Content-Security-Policy (`script-src 'none'`), escaped output and zero external assets, ready to attach to tickets or postmortems offline.
 
 In the Workbench, **Copy share link** puts the sanitized report in the URL fragment without uploading it. Review file paths and other metadata before sharing the link. Reports larger than 256 KiB before compression or links longer than 8,192 fragment characters can be shared as a JSON or Markdown download.
 

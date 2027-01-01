@@ -4,7 +4,7 @@ import {sourceLocations} from './locations.js';
 import {lintReader} from './lint.js';
 import {shellReader} from './shell.js';
 import {dockerReader} from './docker.js';
-import {pytestReader} from './pytest.js';
+import {pytestFile, pytestReader} from './pytest.js';
 import {pythonReader} from './python.js';
 import {goReader} from './go.js';
 import {kotlinReader} from './kotlin.js';
@@ -99,7 +99,7 @@ function classify(line) {
 }
 
 // Only explicit pytest node IDs and outcomes are observations, not diagnoses.
-const pytestName = String.raw`[\w@./\\-]+\.py::(?:[A-Za-z_]\w*::)*[A-Za-z_]\w*(?:\[[^\]\r\n]*\])?`;
+const pytestName = String.raw`${pytestFile}::(?:[A-Za-z_]\w*::)*[A-Za-z_]\w*(?:\[[^\]\r\n]*\])?`;
 const nodeId = new RegExp(`^${pytestName}$`);
 const verboseOutcome = new RegExp(`^(${pytestName})\\s+(PASSED|FAILED)(?:\\s+\\[\\s*\\d{1,3}%\\])?$`);
 const summaryOutcome = new RegExp(`^(PASSED|FAILED)\\s+(${pytestName})(?:\\s+-\\s+.*)?$`);

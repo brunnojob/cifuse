@@ -88,6 +88,16 @@ export const rules = [
   {id:'workflow-error', match:/(?!)/, title:['Invalid GitHub Actions workflow','Workflow do GitHub Actions inválido'],
     hint:["Open the workflow at the reported line. Contexts such as secrets, env and steps exist only in some places, and an unexpected empty value usually comes from an expression that returned nothing.",
       'Abra o workflow na linha indicada. Contextos como secrets, env e steps só existem em alguns lugares, e um valor vazio inesperado geralmente vem de uma expressão que não retornou nada.']},
+  // Never matches a line by itself: ansible.js reads task failures and playbook errors.
+  {
+    id:'ansible-failure',
+    match:/(?!)/,
+    title:['Ansible task or playbook failure','Falha de tarefa ou playbook Ansible'],
+    hint:[
+      'Inspect the reported task, host and error reason. Reproduce on one affected host with --limit and -vv to inspect module inputs and stderr.',
+      'Inspecione a tarefa, o host e o motivo de erro informados. Reproduza em um host afetado com --limit e -vv para examinar as entradas do módulo e o stderr.'
+    ]
+  },
   {id:'phpstan-analysis', match:/(?!)/, title:['PHPStan analysis failure','Falha de análise PHPStan'], hint:['Inspect the reported file and line, then rerun PHPStan with the same configuration and analysis level.','Examine o arquivo e a linha informados e execute o PHPStan novamente com a mesma configuração e nível de análise.']},
   // Never matches a line by itself: swift.js reads compiler diagnostics.
   {

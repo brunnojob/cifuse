@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Group Ansible task failures (`FAILED!`, `UNREACHABLE!`, loop items) and `ERROR!` playbook diagnostics by task and reason across hosts, preferring `stderr`, skipping `...ignoring` tasks and deduplicating loop summaries and `PLAY RECAP` rows (#173).
+
 - Group ShellCheck findings by `SC` code with the affected scripts, from the default and the gcc output, and report scripts that shfmt would change or cannot parse (#180).
 - Add `--format ndjson` to print one JSON object per error group and line (#182).
 - Group Dart and Flutter analyzer errors (`error • …`), compiler errors and `flutter test` / `dart test` failures by rule code and affected `.dart` files (#172).

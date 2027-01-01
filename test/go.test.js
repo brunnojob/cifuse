@@ -9,6 +9,14 @@ const scan = (text, options) => analyze([{name:'build.log', text}], options);
 const groups = report => report.errorGroups.map(g => [g.code ?? g.rule, g.count, g.files.map(f => f.path)]);
 const evidence = (report, rule) => report.findings.filter(f => f.rule === rule).map(f => f.evidence);
 
+test('project directories named runtime or testing do not hide the panic location', () => {
+  for (const dir of ['runtime', 'testing']) {
+    const path = `/tmp/demo/${dir}/main.go`;
+    const log = `panic: boom\n\ngoroutine 1 [running]:\nmain.main()\n\t${path}:2 +0x25\nexit status 2`;
+    assert.deepEqual(evidence(scan(log), 'go-panic'), [`${path}:2 · panic: boom`]);
+  }
+});
+
 test('Go output is grouped by compiler error, failed test and panic', () => {
   assert.deepEqual(groups(scan(fixture)), [
     ['go-compilation', 4, ['cart/cart.go', 'build.log']],

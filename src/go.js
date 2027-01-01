@@ -43,8 +43,11 @@ function crashFrame(all, start, clean) {
     const file = frameFile.exec(clean(all[i + 1]));
     if (!call || !file) return;
     const path = file[1].replaceAll('\\', '/');
-    root ??= /^(.*\/)?(?:runtime|testing)\//.exec(path)?.[1];
-    if (runtimeFrame.test(call) || (root && path.startsWith(root))) continue;
+    if (runtimeFrame.test(call)) {
+      root ??= /^(.*\/)?(?:runtime|testing)\//.exec(path)?.[1];
+      continue;
+    }
+    if (root && path.startsWith(root)) continue;
     return {path: normalize(path), line: file[2]};
   }
 }

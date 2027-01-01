@@ -11,23 +11,22 @@ export function pythonReader(all, {clean, classify, signatureFor, rules, stream}
   const pytestStreams = new Set();
   for (const raw of all) if (pytestSections.test(raw)) pytestStreams.add(stream(raw));
   const fallback = rules.find(rule => rule.id === 'test-error');
-  let block, currentStream;
+  const blocks = new Map();
   for (let i = 0; i < all.length; i++) {
     const prefix = stream(all[i]);
-    if (prefix !== currentStream) {
-      currentStream = prefix;
-      block = undefined;
-    }
     if (pytestStreams.has(prefix)) continue;
+    let block = blocks.get(prefix);
     const line = clean(all[i]);
     if (tracebackStart.test(line)) {
-      block = {frames: [], lines: []};
-      block.lines.push(i);
+      blocks.set(prefix, {frames: [], lines: [i]});
       continue;
     }
     const frame = frameLine.exec(line);
     if (frame) {
-      if (!block) block = {frames: [], lines: []};
+      if (!block) {
+        block = {frames: [], lines: []};
+        blocks.set(prefix, block);
+      }
       block.lines.push(i);
       block.frames.push({path: frame[1].replaceAll('\\', '/').replace(/^\.\//, ''), line: frame[2]});
       continue;
@@ -49,7 +48,7 @@ export function pythonReader(all, {clean, classify, signatureFor, rules, stream}
     };
     results.set(i, finding);
     for (const index of block.lines) if (index !== i) results.set(index, {duplicateOf: finding});
-    block = undefined;
+    blocks.delete(prefix);
   }
   return results;
 }

@@ -243,6 +243,7 @@ samples['zig-compilation']="src/main.zig:5:23: error: expected type 'u8', found 
 samples['nim-compilation']="src/cart.nim(12, 10) Error: undeclared identifier: 'discount'";
 samples['dart-compilation']="  error • Undefined name 'total' • lib/cart.dart:24:10 • undefined_identifier";
 samples['workflow-error']="The workflow is not valid. .github/workflows/ci.yml (Line: 5, Col: 22): Unexpected value 'soon'";
+samples['ansible-failure']='TASK [Restart nginx] ***\nfatal: [web1]: FAILED! => {"changed": false, "msg": "unable to restart"}';
 samples['e2e-failure']='1) [chromium] › tests/cart.spec.ts:7:5 › checkout ───\nTimeoutError: waiting\n1 failed';
 samples['helm-kubernetes-validation']='Error: template: shop/templates/deployment.yaml:4:6: nil pointer evaluating interface {}.name';
 for(const rule of rules)test(`recognizes ${rule.id}`,()=>assert.equal(scan(samples[rule.id]).findings[0].rule,rule.id));

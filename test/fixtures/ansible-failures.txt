@@ -1,0 +1,49 @@
+PLAY [Deploy web] **************************************************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [web1.example.test]
+ok: [web2.example.test]
+fatal: [web3.example.test]: UNREACHABLE! => {"changed": false, "msg": "Failed to connect to the host via ssh: ssh: connect to host web3.example.test port 22: Connection refused", "unreachable": true}
+
+TASK [Check optional exporter] *************************************************
+fatal: [web1.example.test]: FAILED! => {
+    "changed": false,
+    "msg": "service exporter not found"
+}
+...ignoring
+
+TASK [Install packages] ********************************************************
+failed: [web1.example.test] (item=nginx) => {"ansible_loop_var": "item", "changed": false, "item": "nginx", "msg": "Failed to download metadata for repo 'appstream'"}
+failed: [web1.example.test] (item=curl) => {"ansible_loop_var": "item", "changed": false, "item": "curl", "msg": "Failed to download metadata for repo 'appstream'"}
+fatal: [web1.example.test]: FAILED! => {"msg": "All items completed"}
+
+TASK [Validate nginx config] ***************************************************
+task path: roles/web/tasks/main.yml:24
+fatal: [web1.example.test]: FAILED! => {
+    "changed": false,
+    "msg": "non-zero return code",
+    "rc": 1,
+    "stderr": "nginx: [emerg] unknown directive \"gzip_bad\" in /etc/nginx/nginx.conf:12\nnginx: configuration file test failed",
+    "stderr_lines": [
+        "nginx: [emerg] unknown directive \"gzip_bad\" in /etc/nginx/nginx.conf:12",
+        "nginx: configuration file test failed"
+    ]
+}
+fatal: [web2.example.test]: FAILED! => {
+    "changed": false,
+    "msg": "non-zero return code",
+    "rc": 1,
+    "stderr": "nginx: [emerg] unknown directive \"gzip_bad\" in /etc/nginx/nginx.conf:12\nnginx: configuration file test failed",
+    "stderr_lines": [
+        "nginx: [emerg] unknown directive \"gzip_bad\" in /etc/nginx/nginx.conf:12",
+        "nginx: configuration file test failed"
+    ]
+}
+
+RUNNING HANDLER [Reload nginx] *************************************************
+fatal: [web1.example.test -> localhost]: FAILED! => {"changed": false, "msg": "reload hook returned status 1"}
+
+PLAY RECAP *********************************************************************
+web1.example.test          : ok=2    changed=0    unreachable=0    failed=2    skipped=0    rescued=0    ignored=1
+web2.example.test          : ok=2    changed=0    unreachable=0    failed=1    skipped=0    rescued=0    ignored=0
+web3.example.test          : ok=0    changed=0    unreachable=1    failed=0    skipped=0    rescued=0    ignored=0

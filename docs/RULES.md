@@ -13,6 +13,7 @@
 | zig-compilation | `src/main.zig:5:23: error: …` |
 | nim-compilation | `src/cart.nim(12, 10) Error: …` |
 | workflow-error | `.github/workflows/ci.yml (Line: 7, Col: 14): Unrecognized named-value: 'secret'…` from GitHub Actions |
+| ansible-failure | `fatal: [web1]: FAILED! => {"msg": "…", "stderr": "…"}`, `UNREACHABLE!`, and `ERROR!` YAML or missing-module playbook errors |
 | e2e-failure | Numbered Playwright/Cypress assertion or timeout failure with its spec and test title |
 | bundler-error | esbuild `✘ [ERROR] Unexpected ";"` with its source position, webpack `Module parse failed: …` below `ERROR in ./src/a.js`, Vite `error during build:` with a source file |
 | test-failure | AssertionError, FAIL test/path |
@@ -140,3 +141,11 @@ The Python forms must start the log line after timestamp and whitespace cleanup.
 - An annotation without a path of its own gets the file named in `Invalid workflow file: …` above it. That line alone is reported as well when no error follows.
 - Several errors on one line are one finding with every position. An error inside a reusable workflow belongs to the workflow that calls it, and the message names the other file.
 - What the runner repeats is not counted again: `The template is not valid. …` after the same error, `Failed to load …/action.yml` and its debug lines. Other files with the same position format, such as Azure Pipelines, are left to the general rules.
+
+## Ansible coverage
+
+- Task failures (`fatal: [host]: FAILED! => …`, `fatal: [host]: UNREACHABLE! => …`, and looped `failed: [host] (item=…) => …`, including delegated `[host -> delegate]` hosts) use `ansible-failure`, carrying the enclosing `TASK` / `RUNNING HANDLER` title, `task path:` file and line when printed (`-v`/`-vv`), the host, and the reason.
+- Reason extraction prefers `stderr` (or `stderr_lines`), then `module_stderr` (falling back to `module_stdout` when `module_stderr` only says `Shared connection to … closed.`), then `msg`, `censored` (`no_log: true`), `exception`, and `rc`. Truncated JSON or JSON split by credential redaction falls back to field extraction without throwing.
+- Repeated failures across hosts or loop items in the same task share one signature (host names in the message and task line numbers are normalized out), so multi-host failures collapse into a single finding with their full count. Tasks followed by `...ignoring` are skipped, and `"All items completed"` summaries plus `PLAY RECAP` rows for already-reported hosts are not counted twice.
+- Playbook `ERROR!` diagnostics (YAML syntax errors with their detail line, missing collections/roles/playbooks, and other Ansible errors accompanied by `The error appears to be in '…': line L, column C`) use `ansible-failure` with line-independent baseline signatures. Non-Ansible `fatal:`, `failed:`, and bare `ERROR!` lines are left alone.
+- Failures inside `block`/`rescue` without `...ignoring` are still reported because rescue happens later in the play. Non-default callbacks (for example `json` or `minimal`) are not read by this rule.

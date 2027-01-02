@@ -67,6 +67,7 @@ export function terraformReader(all, {clean, stream, rules}) {
         signature: rule.id + ':' + JSON.stringify(['known', kind, message, ...details.slice(0, 1)])
       });
       for (let j = i + 1; j < Math.min(i + 7, all.length); j++) {
+        if (stream(all[j]) !== prefix) continue;
         const line = clean(all[j]);
         if (line && !line.startsWith('│')) break;
         if (line) results.set(j, {total: true});

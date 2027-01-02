@@ -103,3 +103,12 @@ test('repeated state lock errors group by message and stay distinct from other p
   assert.deepEqual(terraform(report).map(f => f.count), [2, 1]);
   assert.equal(scan('╷\n│ Error: unrelated failure\n╵').findings.some(f => f.rule === 'terraform-error'), false);
 });
+
+test('keeps boxed errors from another GitHub job that interrupt a known failure', () => {
+  const row = (job, line) => job + '\tPlan\t2026-01-02T03:04:05.1234567Z ' + line;
+  const lock = row('infra', '│ Error: Error acquiring the state lock');
+  const disk = '│ ENOSPC: no space left on device';
+  const rules = rows => scan(rows.join('\n')).findings.map(f => f.rule).sort();
+  assert.deepEqual(rules([lock, row('build', disk), row('infra', '│ Lock Info:')]), ['disk-full', 'terraform-error']);
+  assert.deepEqual(rules([lock, row('infra', disk)]), ['terraform-error']);
+});

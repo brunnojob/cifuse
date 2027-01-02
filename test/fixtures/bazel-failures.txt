@@ -1,0 +1,8 @@
+INFO: Analyzed target //app:binary (1 packages loaded, 8 targets configured).
+ERROR: /work/sample/app/BUILD.bazel:7:11: Compiling app/main.cc failed for target '//app:binary': gcc failed: error executing CppCompile command
+app/main.cc:19:5: error: 'value' was not declared in this scope
+Target //app:binary failed to build
+FAILED: Build did NOT complete successfully
+//app:cart_test                                          FAILED in 0.2s
+//app:price_test                                         FAILED in 0.3s
+//app:passing_test                                       PASSED in 0.1s

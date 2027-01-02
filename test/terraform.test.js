@@ -110,5 +110,7 @@ test('keeps boxed errors from another GitHub job that interrupt a known failure'
   const disk = '│ ENOSPC: no space left on device';
   const rules = rows => scan(rows.join('\n')).findings.map(f => f.rule).sort();
   assert.deepEqual(rules([lock, row('build', disk), row('infra', '│ Lock Info:')]), ['disk-full', 'terraform-error']);
+  const interrupted = scan([lock, row('build', 'compiling'), row('infra', '│ ENOSPC: no space left on device')].join('\n'));
+  assert.match(terraform(interrupted)[0].evidence, /ENOSPC/);
   assert.deepEqual(rules([lock, row('infra', disk)]), ['terraform-error']);
 });

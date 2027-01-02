@@ -55,9 +55,11 @@ export function terraformReader(all, {clean, stream, rules}) {
     }
     if (!matched && kind) {
       const details = [];
-      for (let j = i + 1; j < Math.min(i + 7, all.length) && stream(all[j]) === prefix; j++) {
+      for (let j = i + 1; j < Math.min(i + 7, all.length); j++) {
+        if (stream(all[j]) !== prefix) continue;
         const line = clean(all[j]);
         if (line && !line.startsWith('│')) break;
+        if (line) results.set(j, {total: true});
         const detail = line.replace(/^│\s*/, '').trim();
         if (detail) details.push(detail);
       }
@@ -66,12 +68,6 @@ export function terraformReader(all, {clean, stream, rules}) {
         rule, code: null, evidence,
         signature: rule.id + ':' + JSON.stringify(['known', kind, message, ...details.slice(0, 1)])
       });
-      for (let j = i + 1; j < Math.min(i + 7, all.length); j++) {
-        if (stream(all[j]) !== prefix) continue;
-        const line = clean(all[j]);
-        if (line && !line.startsWith('│')) break;
-        if (line) results.set(j, {total: true});
-      }
     }
   }
   return results;

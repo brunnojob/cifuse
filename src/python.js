@@ -6,21 +6,27 @@ const exceptionLine = /^(?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*(?:Error|Exception|Exit|I
 // pytest.js already reads logs that have its sections; leave those untouched.
 const pytestSections = / FAILURES | ERRORS |short test summary info/;
 
-export function pythonReader(all, {clean, classify, signatureFor, rules}) {
+export function pythonReader(all, {clean, classify, signatureFor, rules, stream}) {
   const results = new Map();
-  if (all.some(line => pytestSections.test(line))) return results;
+  const pytestStreams = new Set();
+  for (const raw of all) if (pytestSections.test(raw)) pytestStreams.add(stream(raw));
   const fallback = rules.find(rule => rule.id === 'test-error');
-  let block;
+  const blocks = new Map();
   for (let i = 0; i < all.length; i++) {
+    const prefix = stream(all[i]);
+    if (pytestStreams.has(prefix)) continue;
+    let block = blocks.get(prefix);
     const line = clean(all[i]);
     if (tracebackStart.test(line)) {
-      block = {frames: [], lines: []};
-      block.lines.push(i);
+      blocks.set(prefix, {frames: [], lines: [i]});
       continue;
     }
     const frame = frameLine.exec(line);
     if (frame) {
-      if (!block) block = {frames: [], lines: []};
+      if (!block) {
+        block = {frames: [], lines: []};
+        blocks.set(prefix, block);
+      }
       block.lines.push(i);
       block.frames.push({path: frame[1].replaceAll('\\', '/').replace(/^\.\//, ''), line: frame[2]});
       continue;
@@ -42,7 +48,7 @@ export function pythonReader(all, {clean, classify, signatureFor, rules}) {
     };
     results.set(i, finding);
     for (const index of block.lines) if (index !== i) results.set(index, {duplicateOf: finding});
-    block = undefined;
+    blocks.delete(prefix);
   }
   return results;
 }

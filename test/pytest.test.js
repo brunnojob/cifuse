@@ -158,3 +158,21 @@ test('quiet runs count the same failing test separately', () => {
     'FAILED tests/test_a.py::test_a - AssertionError: second run', '1 failed in 0.02s'].join('\n');
   assert.deepEqual(groups(scan(log)), [['AssertionError', 2, ['tests/test_a.py']]]);
 });
+
+test('pytest in one GitHub step does not hide a traceback in another', () => {
+  const step = (name, text) => text.split('\n')
+    .map(line => `build\t${name}\t2026-12-27T10:00:00.0000000Z ${line}`).join('\n');
+  const tests = step('test', fixture);
+  const script = step('publish', [
+    'Traceback (most recent call last):',
+    '  File "tools/report.py", line 12, in publish',
+    '    raise ValueError("empty report")',
+    'ValueError: empty report'
+  ].join('\n'));
+  for (const log of [tests + '\n' + script, script + '\n' + tests]) {
+    assert.deepEqual(evidence(log).sort(), [...evidence(tests), 'tools/report.py:12 ValueError: empty report'].sort());
+  }
+  const incomplete = step('build', '  File "other.py", line 9, in build');
+  assert.deepEqual(evidence(incomplete + '\n' + step('publish', 'ValueError: empty report')),
+    evidence(step('publish', 'ValueError: empty report')));
+});

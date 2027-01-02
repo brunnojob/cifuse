@@ -230,6 +230,16 @@ export const rules = [
       'Inspecione a instrução SQL, o código de erro e o script de migração que falharam. Verifique o estado do schema e a conectividade com o banco antes de executar as migrações novamente.'
     ]
   },
+  // Bazel build definition errors and target summaries need the dedicated reader.
+  {
+    id:'bazel-failure',
+    match:/(?!)/,
+    title:['Bazel build or test failure','Falha de build ou teste Bazel'],
+    hint:[
+      'Inspect the failing Bazel target, BUILD definition, and preceding compiler output. Reproduce the named build or test target locally to isolate the underlying failure.',
+      'Inspecione o alvo Bazel que falhou, a definição BUILD e a saída anterior do compilador. Reproduza o build ou teste do alvo indicado localmente para isolar a causa da falha.'
+    ]
+  },
   {id:'generic-error', match:/(?:^|\s)(?:error|fatal):|##\[error\]|Process completed with exit code [1-9]/i, title:['Unclassified failure signal','Sinal de falha não classificado'], hint:['Inspect the surrounding log. This fallback preserves evidence but cannot identify the underlying cause.','Inspecione o contexto do log. Esta regra preserva a evidência, mas não identifica a causa.']}
 ];
 

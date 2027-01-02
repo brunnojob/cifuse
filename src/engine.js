@@ -25,6 +25,7 @@ import {workflowReader} from './workflow.js';
 import {ansibleReader} from './ansible.js';
 import {nixReader} from './nix.js';
 import {sqlReader} from './sql.js';
+import {bazelReader} from './bazel.js';
 import {renderHtmlReport} from './html.js';
 export const MAX_BYTES = 5 * 1024 * 1024;
 const bytes = value => new TextEncoder().encode(value).length;
@@ -294,7 +295,7 @@ export function analyze(sources, {lang='en', baseline, trackSeverity=false}={}) 
     const readLint=lintReader(all,clean), readShell=shellReader(all,{clean,text:indented,stream:raw=>ghColumns.exec(raw)?.[0]??''}), tests=pytestReader(all,{clean,classify,signatureFor,rules}), python=pythonReader(all,blocks);
     const e2e=e2eReader(all,{clean,signatureFor,rules,stream:raw=>ghColumns.exec(raw)?.[0] ?? ''});
     const readGo=goReader(all,clean), goPackages=new Map();
-const php=phpReader(all,blocks), dotnet=dotnetReader(all,blocks), jsTests=jsTestReader(all,blocks), terraform=terraformReader(all,blocks), bundler=bundlerReader(all,blocks), ruby=rubyReader(all,blocks), elixir=elixirReader(all,blocks), zigNim=zigNimReader(all,blocks), dart=dartReader(all,blocks), workflow=workflowReader(all,blocks), ansible=ansibleReader(all,blocks), nix=nixReader(all,blocks), sql=sqlReader(all,blocks);
+const php=phpReader(all,blocks), dotnet=dotnetReader(all,blocks), jsTests=jsTestReader(all,blocks), terraform=terraformReader(all,blocks), bundler=bundlerReader(all,blocks), ruby=rubyReader(all,blocks), elixir=elixirReader(all,blocks), zigNim=zigNimReader(all,blocks), dart=dartReader(all,blocks), workflow=workflowReader(all,blocks), ansible=ansibleReader(all,blocks), nix=nixReader(all,blocks), sql=sqlReader(all,blocks), bazel=bazelReader(all,blocks);
 let readDocker=dockerReader(), readKotlin=kotlinReader(), readCpp=cppReader(), readSwift=swiftReader(), dockerStream='', yarnLockfileKey;
     for (let i=0;i<all.length;i++) {
       const raw=all[i], prefix=ghColumns.exec(raw)?.[0] ?? '', unwrapped=unwrap(raw);
@@ -331,7 +332,7 @@ let readDocker=dockerReader(), readKotlin=kotlinReader(), readCpp=cppReader(), r
         yarnLockfileKey=undefined;
         continue;
       }
-      const dockerLine=readDocker(line), blockLine=php.get(i)??dotnet.get(i)??jsTests.get(i)??ruby.get(i)??elixir.get(i)??zigNim.get(i)??dart.get(i)??workflow.get(i)??ansible.get(i)??nix.get(i)??sql.get(i), test=tests.get(i)??python.get(i)??e2e.get(i)??terraform.get(i)??((!rule||broadRules.includes(rule.id))?blockLine:undefined)??((!rule||broadRules.includes(rule.id)||rule.id==='missing-module')?bundler.get(i):undefined);
+      const dockerLine=readDocker(line), blockLine=php.get(i)??dotnet.get(i)??jsTests.get(i)??ruby.get(i)??elixir.get(i)??zigNim.get(i)??dart.get(i)??workflow.get(i)??ansible.get(i)??nix.get(i)??sql.get(i)??bazel.get(i), test=tests.get(i)??python.get(i)??e2e.get(i)??terraform.get(i)??((!rule||broadRules.includes(rule.id))?blockLine:undefined)??((!rule||broadRules.includes(rule.id)||rule.id==='missing-module')?bundler.get(i):undefined);
       if(test?.total)continue;
       if(test?.duplicateOf){
         // Older baselines hold a signature for each of these lines.

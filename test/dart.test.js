@@ -138,7 +138,9 @@ test('clean runs, warnings, info diagnostics and non-Dart FAILED lines produce n
     'FAILED: obj/src/main.o',
     'lib/cart.dart:4:1: Context: Found this candidate, but the arguments don\'t match.'
   ].join('\n');
-  assert.equal(scan(benign).findings.length, 0);
+  // The Bazel summary is a supported failure, but neither it nor the Ninja
+  // FAILED line is a Dart diagnostic.
+  assert.deepEqual(scan(benign).findings.map(f => f.rule), ['bazel-failure']);
 });
 
 test('long non-matching Dart-like lines stay fast', () => {
